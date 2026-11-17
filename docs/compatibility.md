@@ -21,7 +21,7 @@ Locked in `uv.lock`. Verified on Windows 11 with:
 | sqlglot | 30.22.0 with dlt 1.31.0 | `pipeline.dataset()[...].arrow()` raises `TypeError` in lineage | `sqlglot<30.22` constraint; only the route parity test uses this API | dlt-hub/dlt#4537 |
 | dataprof | 0.12.0, fixed in 0.13.0 | `N/A`, `None`, `\N` are values, not nulls | Fixture IDs never use them; `tests/test_compat.py` | AndreaBozzo/dataprof#813 |
 | dataprof | 0.12.0, fixed in 0.13.0 | Zero-padded codes are typed integer | Fixture IDs carry a letter prefix; `tests/test_compat.py` | AndreaBozzo/dataprof#814 |
-| dataprof | 0.12.0 to 0.13.1; 0.14.0 adds `reference_date` | Timeliness reads the clock unless a reference date is given | Score and timeliness recorded, not gated; `reference_date` not adopted yet | [findings](findings.md) G1 |
+| dataprof | 0.12.0 to 0.13.1, fixed in 0.14.0 | Timeliness reads the clock | Policy v4 profiles at the manifest's `as_of` | [findings](findings.md) G1 |
 | dataprof | 0.13.0 to 0.14.0 | A 0% null limit decides on the two-decimal value, so a null rate below 0.005% passes | From 0.13.1, policy v3 decides the 0% limits with `max_null_count` | [findings](findings.md) G8 |
 
 ## Development builds

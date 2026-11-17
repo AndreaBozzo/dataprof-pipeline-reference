@@ -43,7 +43,9 @@ def test_null_markers(conn):
     verdict = report.check(max_null_percentage={"customer_id": 2.0}).verdict
     # 0.12.0 counts "N/A" as a value (#813); 0.13.0 counts it as null (#847).
     _check(
-        verdict, {"0.12.0": "pass", "0.13.0": "fail", "0.13.1": "fail", "0.14.0": "fail"}, "AndreaBozzo/dataprof#813"
+        verdict,
+        {"0.12.0": "pass", "0.13.0": "fail", "0.13.1": "fail", "0.14.0": "fail"},
+        "AndreaBozzo/dataprof#813",
     )
 
 

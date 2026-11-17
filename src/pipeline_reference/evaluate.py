@@ -1,8 +1,8 @@
 """Gates on a ready candidate: dataprof policies and SQL business assertions.
 
-dataprof decides what its policy says (pass, fail, inconclusive). SQL covers
-what one profiled table cannot say: business-key uniqueness, value domains,
-cross-table references and volume. This module only combines the two; it does
+dataprof decides what its policy says (pass, fail, inconclusive), business-key
+uniqueness and freshness included. SQL covers what one profiled table cannot
+say: value domains and cross-table references. This module only combines the two; it does
 not reinterpret a dataprof verdict.
 """
 
@@ -71,6 +71,7 @@ def profile_table(
     schema: str,
     table: str,
     max_rows: int | None,
+    reference_date: str | None = None,
 ) -> tuple[str, list[list[str]], Any]:
     spec = contract.tables[table]
     projection = spec.projection(schema)
@@ -80,7 +81,9 @@ def profile_table(
     source: Any = relation
     if faults.active() == "arrow_producer":
         source = _failing_stream(relation)
-    report = dataprof.profile(source, name=f"{schema}.{table}", max_rows=max_rows, **hints)
+    report = dataprof.profile(
+        source, name=f"{schema}.{table}", max_rows=max_rows, reference_date=reference_date, **hints
+    )
     return projection, [[f.name, str(f.type)] for f in arrow_schema], report
 
 
@@ -90,10 +93,13 @@ def run_gates(
     schema: str,
     *,
     max_rows: int | None = None,
+    reference_date: str | None = None,
 ) -> Evidence:
-    evidence = Evidence(profile_options={"max_rows": max_rows})
+    evidence = Evidence(profile_options={"max_rows": max_rows, "reference_date": reference_date})
     for table in contract.tables:
-        projection, arrow_schema, report = profile_table(conn, contract, schema, table, max_rows)
+        projection, arrow_schema, report = profile_table(
+            conn, contract, schema, table, max_rows, reference_date
+        )
         gate = report.check(**contract.policy["dataprof"][table]["check"])
         if gate.verdict not in VERDICTS:
             raise UnknownVerdict(f"{table}: dataprof verdict {gate.verdict!r}")
@@ -109,19 +115,6 @@ def _assertions(contract: Contract, schema: str) -> list[dict[str, Any]]:
     s = identifier(schema)
     sql_policy = contract.policy["sql"]
     found = []
-    for table, spec in contract.tables.items():
-        t = f"{s}.{identifier(table)}"
-        key = identifier(spec.key)
-        found.append(
-            {
-                "id": f"unique.{table}.{spec.key}",
-                "description": f"{spec.key} identifies one {table} row",
-                "sql": f"SELECT count({key}) - count(DISTINCT {key}) FROM {t}",
-                "params": [],
-                "comparator": "==",
-                "threshold": 0,
-            }
-        )
     orders = f"{s}.{identifier('orders')}"
     customers = f"{s}.{identifier('customers')}"
     found += [

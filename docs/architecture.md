@@ -30,16 +30,17 @@ created -> loading -> ready -> evaluated (accepted | rejected | inconclusive | o
 ## Gates
 
 - dataprof: row floor (`min_rows`), no nulls in required columns (exact
-  `max_null_count`), a null-rate limit on `orders.customer_id`, and a required
-  completeness assessment,
+  `max_null_count`), a null-rate limit on `orders.customer_id`, unique business
+  keys (`unique_columns`), a freshness ceiling on `orders.ordered_at`
+  (`max_date_age`, 2 days), and a required completeness assessment,
   `scope="full_source"`, on the explicit business projection
-  (`contracts/v1/policy.json`).
-- SQL: business-key uniqueness, amount range,
-  currency set, orders to customers reference.
+  (`contracts/v1/policy.json`). Each batch is profiled at its manifest's
+  `as_of` day, so the evidence does not depend on when it was evaluated.
+- SQL: amount range, currency set, orders to customers reference.
 - Outcome: any failed check rejects; otherwise any inconclusive check makes
   it inconclusive; otherwise accepted. An unknown verdict is an error.
-- Not gated: overall and dimension scores (timeliness reads the clock, see
-  [findings](findings.md) G1). They are kept in the stored reports.
+- Not gated: overall and dimension scores. They are kept in the stored
+  reports.
 
 ## Publication
 

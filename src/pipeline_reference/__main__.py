@@ -16,7 +16,7 @@ import yaml
 
 from . import scenarios
 from .contract import DEFAULT_VERSION, load_contract
-from .source import read_manifest, verify, write_snapshot
+from .source import as_of_for, read_manifest, verify, write_snapshot
 from .workflow import (
     ACCEPTED,
     REJECTED,
@@ -59,6 +59,7 @@ def generate(
         # The fixture generator writes the columns of contract v1.
         load_contract(DEFAULT_VERSION),
         batch_id,
+        as_of=as_of_for(orders),
         generator={
             "name": "pipeline_reference.scenarios",
             "version": 1,
@@ -155,6 +156,7 @@ def bootstrap_contract(version: int, fixture: Path | None) -> int:
                 scenarios.build("healthy", customers=50, orders=200),
                 contract,
                 "bootstrap",
+                as_of=as_of_for(200),
             )
             schema = bootstrap_schema(contract, snapshot)
     contract.schema_path.write_text(

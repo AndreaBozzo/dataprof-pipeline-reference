@@ -10,7 +10,7 @@ from conftest import CUSTOMERS, ORDERS, published_state, view_targets
 
 from pipeline_reference import contract, ledger, scenarios
 from pipeline_reference.__main__ import bootstrap_contract
-from pipeline_reference.source import write_snapshot
+from pipeline_reference.source import as_of_for, write_snapshot
 from pipeline_reference.workflow import reevaluate, resume, rollback, run_snapshot
 
 
@@ -20,6 +20,9 @@ def contracts(tmp_path, monkeypatch):
     shutil.copytree(contract.CONTRACTS, root)
     monkeypatch.setenv(contract.CONTRACTS_VARIABLE, str(root))
     return root
+
+
+AS_OF = as_of_for(ORDERS)
 
 
 def _rows_with_channel(seed):
@@ -43,14 +46,18 @@ def v2(contracts, tmp_path):
     }
     path.write_text(json.dumps(columns), encoding="utf-8")
     loaded = contract.load_contract(2)
-    fixture = write_snapshot(tmp_path / "v2-fixture", _rows_with_channel(1), loaded, "boot")
+    fixture = write_snapshot(
+        tmp_path / "v2-fixture", _rows_with_channel(1), loaded, "boot", as_of=AS_OF
+    )
     assert bootstrap_contract(2, fixture.directory) == 0
     return contract.load_contract(2)
 
 
 def test_a_v1_publication_survives_v2(ws, snapshots, v2, tmp_path):
     first = run_snapshot(ws, snapshots("healthy", "b1"))
-    second_dir = write_snapshot(tmp_path / "b2", _rows_with_channel(7), v2, "b2").directory
+    second_dir = write_snapshot(
+        tmp_path / "b2", _rows_with_channel(7), v2, "b2", as_of=AS_OF
+    ).directory
 
     second = run_snapshot(ws, second_dir)
 

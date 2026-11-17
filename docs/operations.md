@@ -14,7 +14,8 @@ uv run python -m pipeline_reference generate --batch-id batch-001 --out inputs/b
 ```
 
 Amounts are decimal strings, timestamps RFC 3339 in UTC. The manifest names
-its `contract_version`, and each file's `path` and lowercase hex `sha256`; a
+its `contract_version`, the extraction day `as_of` (`YYYY-MM-DD`), and each
+file's `path` and lowercase hex `sha256`; a
 manifest that is malformed in any field is an input error. A batch ID always
 means the same bytes; a fix gets a new ID and `repairs_batch_id` naming the
 old one.
@@ -25,6 +26,13 @@ old one.
 customers or 1,000 orders. It catches an extract that stopped early (`truncated_snapshot`
 scenario). Set it from the volume your source delivers; it is absolute, not
 relative to the last publication.
+
+## Freshness
+
+`max_date_age` rejects an orders table whose newest `ordered_at` is more than
+2 days before the manifest's `as_of`: the source stopped while the extract
+kept running (`stale_orders` scenario). Write `as_of` as the day the extract
+ran, not the day the data covers.
 
 ## Recovery
 

@@ -11,6 +11,7 @@ import copy
 import random
 from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import datetime, timedelta
 
 from .source import Rows, generate_rows
 
@@ -78,6 +79,16 @@ def _empty_orders(rows: Rows, rnd: random.Random) -> None:
     rows["orders"].clear()
 
 
+def _stale_orders(rows: Rows, rnd: random.Random) -> None:
+    """The source stopped: every order is 30 days older than the extract.
+
+    Keys, nulls, volume and domains all stay healthy, so only the freshness
+    ceiling can catch it."""
+    for row in rows["orders"]:
+        ordered = datetime.strptime(row["ordered_at"], "%Y-%m-%dT%H:%M:%SZ")
+        row["ordered_at"] = (ordered - timedelta(days=30)).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
 def _truncated_snapshot(rows: Rows, rnd: random.Random) -> None:
     """An extract that stopped early: 5% of the customers and their orders.
 
@@ -110,6 +121,9 @@ SCENARIOS = {
         Scenario("bad_amount", "one amount that is not a number", "rejected", _bad_amount),
         Scenario("missing_amount", "one order without amount", "rejected", _missing_amount),
         Scenario("empty_orders", "no orders at all", "rejected", _empty_orders),
+        Scenario(
+            "stale_orders", "every order 30 days older than the extract", "rejected", _stale_orders
+        ),
         Scenario(
             "truncated_snapshot",
             "5% of each table, below the volume floor",

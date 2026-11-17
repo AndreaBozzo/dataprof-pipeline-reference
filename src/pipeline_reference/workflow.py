@@ -303,7 +303,13 @@ def evaluate(
     runtime = versions()
     conn.begin()
     try:
-        evidence = run_gates(conn, contract, run.candidate_schema, max_rows=max_rows)
+        evidence = run_gates(
+            conn,
+            contract,
+            run.candidate_schema,
+            max_rows=max_rows,
+            reference_date=run.manifest.get("as_of"),
+        )
         outcome = evidence.outcome()
         current = ledger.active(conn, contract.dataset_group)
         current_event = current[1] if current else None

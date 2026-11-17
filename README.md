@@ -30,9 +30,9 @@ run r20261010t095431_d37c37  batch batch-002  candidate cand_r20261010t095431_d3
   dataprof customers: pass
   dataprof orders: fail
     FAILED        max_null_percentage customer_id  observed 8.0  expected <= 2.0
-    passed        max_null_count order_id  observed 0  expected <= 0
+    passed        unique_column order_id  observed 0  expected <= 0
+    passed        max_date_age ordered_at  observed 1  expected <= 2
   sql:
-    passed        unique.orders.order_id  observed 0  expected == 0
     passed        reference.orders.customer_id  observed 0  expected == 0
 outcome: rejected
 published: run r20261010t095429_df5437 (event p20261010t095431_29a76f)

@@ -15,7 +15,8 @@ from pipeline_reference.workflow import run_snapshot
 # scenario -> (layer that must decide, text the evidence must contain)
 CAUGHT_BY = {
     "null_customer_ids": ("dataprof", "max_null_percentage"),
-    "duplicate_order_ids": ("sql", "unique.orders.order_id"),
+    "duplicate_order_ids": ("dataprof", "unique_column"),
+    "stale_orders": ("dataprof", "max_date_age"),
     "orphan_customer_ids": ("sql", "reference.orders.customer_id"),
     "negative_amount": ("sql", "range.orders.amount"),
     "unknown_currency": ("sql", "domain.orders.currency"),
@@ -71,7 +72,7 @@ def test_defect_is_caught_and_previous_publication_stays(ws, snapshots, name):
     verdicts = {t: g["verdict"] for t, g in evaluation["gates"].items()}
     if layer == "sql":
         assert failed_sql == [text], failed_sql
-        # dataprof has no business-key, domain or cross-table rule; it passes.
+        # dataprof has no domain or cross-table rule; it passes.
         assert verdicts == {"customers": "pass", "orders": "pass"}
     else:
         assert failed_sql == []
@@ -120,7 +121,7 @@ def test_one_null_key_past_20000_rows_is_rejected():
         "'EUR' AS currency, TIMESTAMPTZ '2026-10-01 00:00:00+00' AS ordered_at "
         "FROM range(20001) r(i)"
     )
-    report = dataprof.profile(conn.sql("SELECT * FROM orders"))
+    report = dataprof.profile(conn.sql("SELECT * FROM orders"), reference_date="2026-10-02")
     gate = report.check(**contract.policy["dataprof"]["orders"]["check"])
     failed = [(c["code"], c["column"]) for c in gate.to_dict()["checks"] if c["status"] == "failed"]
     assert failed == [("max_null_count", "order_id")]

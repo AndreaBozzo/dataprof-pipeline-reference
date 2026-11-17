@@ -17,14 +17,14 @@ import shutil
 import stat
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any, TypeGuard
 
 from .contract import Contract
 
 MANIFEST = "manifest.json"
-MANIFEST_VERSION = 1
+MANIFEST_VERSION = 2
 GENERATOR_VERSION = 1
 DIGEST_SCOPE = "sha256 of the retained input bytes; not of loaded tables or reports"
 BASE_TIME = datetime(2026, 1, 1, tzinfo=UTC)
@@ -81,6 +81,23 @@ def generate_rows(seed: int, customers: int, orders: int) -> Rows:
     return {"customers": customer_rows, "orders": order_rows}
 
 
+def _is_day(value: Any) -> bool:
+    """A calendar day written as YYYY-MM-DD, the form dataprof's reference_date takes."""
+    if not isinstance(value, str) or len(value) != 10:
+        return False
+    try:
+        date.fromisoformat(value)
+    except ValueError:
+        return False
+    return True
+
+
+def as_of_for(orders: int) -> str:
+    """The extraction day of a fixture: the day after its newest order."""
+    newest = BASE_TIME + timedelta(seconds=37 * max(orders - 1, 0))
+    return (newest.date() + timedelta(days=1)).isoformat()
+
+
 def _ts(value: datetime) -> str:
     return value.strftime("%Y-%m-%dT%H:%M:%SZ")
 
@@ -91,6 +108,7 @@ def write_snapshot(
     contract: Contract,
     batch_id: str,
     *,
+    as_of: str,
     generator: dict[str, Any] | None = None,
     repairs_batch_id: str | None = None,
 ) -> Snapshot:
@@ -107,6 +125,7 @@ def write_snapshot(
         "manifest_version": MANIFEST_VERSION,
         "dataset_group": contract.dataset_group,
         "source_batch_id": batch_id,
+        "as_of": as_of,
         "contract_version": contract.version,
         "files": files,
         "digest_scope": DIGEST_SCOPE,
@@ -185,6 +204,8 @@ def read_manifest(directory: Path, contract: Contract) -> Snapshot:
             f"{path}: contract version {manifest.get('contract_version')!r}, "
             f"runner loaded {contract.version}"
         )
+    if not _is_day(manifest.get("as_of")):
+        raise InputError(f"{path}: as_of must be the extraction day as YYYY-MM-DD")
     repairs = manifest.get("repairs_batch_id")
     if repairs is not None and (not isinstance(repairs, str) or not repairs):
         raise InputError(f"{path}: repairs_batch_id must be a non-empty string or null")
