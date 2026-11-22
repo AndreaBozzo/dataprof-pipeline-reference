@@ -56,6 +56,12 @@ def test_zero_padded_codes(conn):
     # 0.12.0 types zero-padded codes as integers (#814); 0.13.0 keeps them text (#868).
     _check(
         data_type,
-        {"0.12.0": "Integer", "0.13.0": "String", "0.13.1": "String", "0.14.0": "String", "0.14.1": "String"},
+        {
+            "0.12.0": "Integer",
+            "0.13.0": "String",
+            "0.13.1": "String",
+            "0.14.0": "String",
+            "0.14.1": "String",
+        },
         "AndreaBozzo/dataprof#814",
     )
