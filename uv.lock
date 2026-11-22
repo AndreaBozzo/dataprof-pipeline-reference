@@ -87,15 +87,15 @@ wheels = [
 
 [[package]]
 name = "dataprof"
-version = "0.14.0"
+version = "0.14.1"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/b7/e9/206eb37b7b5578e7e991728376cfa3fb5e95952b41061cdead038e497011/dataprof-0.14.0.tar.gz", hash = "sha256:99ed737bd020e45e23374fcfaf1cc1ee8f49fd205a12605d26ecdfda0ee86db7", size = 1643737, upload-time = "2026-11-17T18:30:25.472Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/47/68/ef4f73bfa4b146d4544622d45a70dc4d5217fc23339a4ac9a84cdae84da6/dataprof-0.14.1.tar.gz", hash = "sha256:f8cc24bfa1b918da7658f6ad3a779d8d934a94d0903f175f4a222d06f18c7130", size = 1669086, upload-time = "2026-11-22T13:23:37.141Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/3c/8e/611e857f87002b15d85abc21aa956953aebdda05b6f4706dbab1d64b4a17/dataprof-0.14.0-cp312-cp312-macosx_10_12_x86_64.whl", hash = "sha256:48fcdac96b808bcdc3d76a2fcd04eaf377caea4da9f9e419a90692bc880ea86f", size = 8096155, upload-time = "2026-11-17T18:29:38.367Z" },
-    { url = "https://files.pythonhosted.org/packages/ac/fc/615080645752017a063375146f9c72f96161657eb284c16c35e88489a650/dataprof-0.14.0-cp312-cp312-macosx_11_0_arm64.whl", hash = "sha256:1d82e7ec73105fe8a6ef4c58dbe701cc2976ffaaeacbe40e9b5b15bf939ca86a", size = 7565165, upload-time = "2026-11-17T18:29:40.644Z" },
-    { url = "https://files.pythonhosted.org/packages/29/2d/5ee56bf42790966a9079bcb1ea760030f2f0d418f5abbcf5bee8a6b062ab/dataprof-0.14.0-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:ba1e02a52c79ccec7eb0096ef7902f53afca7a540fbec6f4669b9d85cd752eb7", size = 8583961, upload-time = "2026-11-17T18:29:43.052Z" },
-    { url = "https://files.pythonhosted.org/packages/db/78/b826ba3441a10fa7709d5c6cd41a5f1290f6886b7b3e3d7936c4ec409b59/dataprof-0.14.0-cp312-cp312-manylinux_2_28_aarch64.whl", hash = "sha256:4e858ed43201ba23659dbe0289432ff15df16589eab04812a3ce078ed6184156", size = 7970438, upload-time = "2026-11-17T18:29:45.304Z" },
-    { url = "https://files.pythonhosted.org/packages/b4/f2/b15331a2a0031ed6b4588a8bb470722876d87d2cd02224e6445e6d49e75d/dataprof-0.14.0-cp312-cp312-win_amd64.whl", hash = "sha256:077b430f4a61d2de52ebbabeb531131fc4080338e4ad3dcb4fe26f3279c45fb5", size = 8899301, upload-time = "2026-11-17T18:29:47.494Z" },
+    { url = "https://files.pythonhosted.org/packages/5a/3d/60922314cfc25f60ab58748c48dad6b1f234c6a1450b4fd528b05247d50c/dataprof-0.14.1-cp312-cp312-macosx_10_12_x86_64.whl", hash = "sha256:fcd0a23269f324b3b09467fcb9083d0c3895132f8ebed73128eb21c8d2eed9a0", size = 8110425, upload-time = "2026-11-22T13:22:57.526Z" },
+    { url = "https://files.pythonhosted.org/packages/ff/ce/3c983048f77c99bca7fc00b9d701d42bdf7d507ac694102f549327b76904/dataprof-0.14.1-cp312-cp312-macosx_11_0_arm64.whl", hash = "sha256:afa29d66229395c74686bbbf445860146bc33f98892ef564ce32cfbddbfd9517", size = 7576142, upload-time = "2026-11-22T13:22:59.181Z" },
+    { url = "https://files.pythonhosted.org/packages/d2/bf/bf024ef275740435c0bb1f90ead458de647778a52364ad74a01bdf08cc3a/dataprof-0.14.1-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:9175ca0eaff382304e264a41c0fb17a12d8996027762efa12796868c2eb1e1d7", size = 8593781, upload-time = "2026-11-22T13:23:00.898Z" },
+    { url = "https://files.pythonhosted.org/packages/27/b8/03b66292503643c03b5e8506453b007252c1281e1deea224529a2dcfa03a/dataprof-0.14.1-cp312-cp312-manylinux_2_28_aarch64.whl", hash = "sha256:4ab841f8f8024ce024704d5f91a220c2342da1ad219aabd3eee572af2f756552", size = 7983423, upload-time = "2026-11-22T13:23:02.89Z" },
+    { url = "https://files.pythonhosted.org/packages/6f/34/5718c3f87f99e69c2e17582e8760a1194988b60d77758089b108fae3fa6c/dataprof-0.14.1-cp312-cp312-win_amd64.whl", hash = "sha256:7dd89696ce5eb18d9f67890162f321079513bc38b6e55bfcea5d177626969273", size = 8923277, upload-time = "2026-11-22T13:23:04.972Z" },
 ]
 
 [[package]]
@@ -120,7 +120,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "dataprof", specifier = "==0.14.0" },
+    { name = "dataprof", specifier = "==0.14.1" },
     { name = "dlt", extras = ["duckdb"], specifier = "==1.31.0" },
     { name = "duckdb", specifier = "==1.5.6" },
     { name = "portalocker", specifier = "==4.4.0" },
