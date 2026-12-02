@@ -24,7 +24,9 @@ def contracts(tmp_path, monkeypatch):
 def _relax_null_limit(root, limit):
     path = root / "v1" / "policy.json"
     policy = json.loads(path.read_text(encoding="utf-8"))
-    policy["dataprof"]["orders"]["check"]["max_null_percentage"]["customer_id"] = limit
+    check = policy["dataprof"]["orders"]["check"]
+    check["max_null_percentage"]["customer_id"] = limit
+    check["max_null_percentage_increase"]["customer_id"] = limit
     path.write_text(json.dumps(policy), encoding="utf-8")
 
 

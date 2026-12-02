@@ -28,6 +28,7 @@ Locked in `uv.lock`. Verified on Windows 11 with:
 
 | dataprof build | Result |
 | --- | --- |
+| master `b0710865` (2026-12-02), reports `0.14.1` | Acceptance scenario steps 1 to 7 pass (`tests/test_acceptance.py`, policy v5); the release candidate run is still to do |
 | master `fbaf78d` (2026-10-10), reports `0.12.0` | Both `tests/test_compat.py` fixtures flip (`N/A` is null, zero-padded codes are text); scenario and route tests pass |
 
 A development build before 0.13.0 reports the last release's version

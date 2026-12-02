@@ -1,13 +1,16 @@
 {
-  "policy_version": 4,
+  "policy_version": 5,
   "dataprof": {
     "customers": {
       "check": {
         "min_rows": 100,
         "max_null_count": {"customer_id": 0, "country_code": 0, "updated_at": 0},
         "unique_columns": ["customer_id"],
+        "column_types": {"customer_id": "identifier", "country_code": "string", "updated_at": "date"},
         "require_metrics": ["completeness"],
-        "scope": "full_source"
+        "scope": "full_source",
+        "max_row_count_drop": 20.0,
+        "max_quality_score_drop": 5.0
       },
       "hints": {"identifier_columns": ["customer_id"], "temporal_columns": ["updated_at"]}
     },
@@ -18,8 +21,20 @@
         "max_null_count": {"order_id": 0, "amount": 0, "currency": 0, "ordered_at": 0},
         "unique_columns": ["order_id"],
         "max_date_age": {"ordered_at": 2},
+        "min_value": {"amount": 0},
+        "max_value": {"amount": 100000},
+        "column_types": {
+          "order_id": "identifier",
+          "customer_id": "identifier",
+          "amount": "float",
+          "currency": "string",
+          "ordered_at": "date"
+        },
         "require_metrics": ["completeness"],
-        "scope": "full_source"
+        "scope": "full_source",
+        "max_row_count_drop": 20.0,
+        "max_null_percentage_increase": {"customer_id": 1.0},
+        "max_quality_score_drop": 5.0
       },
       "hints": {
         "identifier_columns": ["order_id", "customer_id"],

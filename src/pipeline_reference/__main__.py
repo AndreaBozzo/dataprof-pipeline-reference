@@ -208,6 +208,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     p = with_ws(sub.add_parser("promote", help="gate a ready run again and publish it on purpose"))
     p.add_argument("run_id")
     p.add_argument("--reason", required=True)
+    p.add_argument(
+        "--rebaseline",
+        action="store_true",
+        help="gate without the baseline, as a first batch is (e.g. the first under a new contract)",
+    )
     p = with_ws(sub.add_parser("rollback", help="republish an earlier accepted publication"))
     p.add_argument("publication_id")
     p.add_argument("--reason", required=True)
@@ -253,7 +258,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             if args.command == "reevaluate":
                 return _emit(reevaluate(ws, args.run_id, max_rows=args.profile_max_rows))
             if args.command == "promote":
-                return _emit(promote(ws, args.run_id, args.reason))
+                return _emit(promote(ws, args.run_id, args.reason, rebaseline=args.rebaseline))
             if args.command == "rollback":
                 return _emit(rollback(ws, args.publication_id, args.reason))
             if args.command == "export":

@@ -25,6 +25,7 @@ from .evaluate import (
     OPERATIONAL,
     REJECTED,
     STALE,
+    Baseline,
     Evidence,
     run_gates,
 )
@@ -283,6 +284,30 @@ def _attempt(
 # -- evaluation and publication ----------------------------------------------
 
 
+def baseline_for(conn: duckdb.DuckDBPyConnection, run: ledger.Run) -> Baseline | None:
+    """The evaluation the run's base publication published, None before the first.
+
+    A run is measured against the accepted batch it follows, so every
+    evaluation of the same run compares with the same baseline. A rejected or
+    inconclusive run publishes nothing and leaves the baseline where it was; an
+    accepted one becomes the baseline of runs that start after it.
+    """
+    if run.base_event_id is None:
+        return None
+    event = ledger.publication(conn, run.base_event_id)
+    if event is None:
+        raise LookupError(f"run {run.run_id} names base publication {run.base_event_id}")
+    record = ledger.evaluation(conn, event["evaluation_id"])
+    base_run = ledger.get_run(conn, event["target_run_id"])
+    return Baseline(
+        event_id=event["event_id"],
+        run_id=base_run.run_id,
+        evaluation_id=event["evaluation_id"],
+        contract_version=base_run.contract_version,
+        reports=record["reports"] or {},
+    )
+
+
 def evaluate(
     ws: Workspace,
     contract: Contract,
@@ -291,6 +316,7 @@ def evaluate(
     *,
     mode: str,
     reason: str | None = None,
+    rebaseline: bool = False,
 ) -> Result:
     """Gate the candidate and decide publication in one transaction.
 
@@ -303,12 +329,16 @@ def evaluate(
     runtime = versions()
     conn.begin()
     try:
+        baseline = None if rebaseline else baseline_for(conn, run)
         evidence = run_gates(
             conn,
             contract,
             run.candidate_schema,
             max_rows=max_rows,
             reference_date=run.manifest.get("as_of"),
+            baseline=baseline,
+            # The candidate is the batch's retained input bytes, loaded once.
+            source_version=f"sha256:{run.source_digest}",
         )
         outcome = evidence.outcome()
         current = ledger.active(conn, contract.dataset_group)
@@ -350,6 +380,9 @@ def evaluate(
                 "mode": mode,
                 "reason": reason,
                 "notes": notes,
+                "baseline": evidence.baseline,
+                "rebaseline": rebaseline,
+                "changes": evidence.changes,
             },
             versions=runtime,
         )
@@ -523,11 +556,16 @@ def reevaluate(ws: Workspace, run_id: str, *, max_rows: int | None = None) -> Re
     return result
 
 
-def promote(ws: Workspace, run_id: str, reason: str) -> Result:
+def promote(ws: Workspace, run_id: str, reason: str, *, rebaseline: bool = False) -> Result:
     """Publish a ready run on purpose, after gating it again in the same transaction.
 
     Unlike `run` and `resume`, it does not require the run's base publication
     to still be active: the operator is choosing to replace whatever is.
+
+    ``rebaseline`` gates the run without its baseline, as a first batch is,
+    for a run no baseline can judge, such as the first under a new contract.
+    Its rules about change are then not evaluated, and the evaluation records
+    that the operator chose this.
     """
     found = _ready(ws, run_id)
     if isinstance(found, Result):
@@ -536,7 +574,7 @@ def promote(ws: Workspace, run_id: str, reason: str) -> Result:
     current = ledger.active(ws.db, contract.dataset_group)
     if current is not None and current[0] == run_id:
         return Result(INPUT_ERROR, [f"run {run_id} is already the active publication"], run_id)
-    result = evaluate(ws, contract, run, None, mode=PROMOTE, reason=reason)
+    result = evaluate(ws, contract, run, None, mode=PROMOTE, reason=reason, rebaseline=rebaseline)
     result.lines.insert(0, f"promoting run {run_id}: {reason}")
     return result
 

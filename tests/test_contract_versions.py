@@ -11,7 +11,7 @@ from conftest import CUSTOMERS, ORDERS, published_state, view_targets
 from pipeline_reference import contract, ledger, scenarios
 from pipeline_reference.__main__ import bootstrap_contract
 from pipeline_reference.source import as_of_for, write_snapshot
-from pipeline_reference.workflow import reevaluate, resume, rollback, run_snapshot
+from pipeline_reference.workflow import promote, reevaluate, resume, rollback, run_snapshot
 
 
 @pytest.fixture
@@ -59,9 +59,26 @@ def test_a_v1_publication_survives_v2(ws, snapshots, v2, tmp_path):
         tmp_path / "b2", _rows_with_channel(7), v2, "b2", as_of=AS_OF
     ).directory
 
-    second = run_snapshot(ws, second_dir)
+    gated = run_snapshot(ws, second_dir)
 
-    assert (first.outcome, second.outcome) == ("accepted", "accepted"), second.lines
+    # A v1 baseline cannot judge a v2 score: dataprof leaves it undecided.
+    assert (first.outcome, gated.outcome) == ("accepted", "inconclusive"), gated.lines
+    evaluation = ledger.latest_evaluation(ws.db, gated.run_id)
+    assert evaluation["detail"]["baseline"]["contract_version"] == 1
+    reasons = {
+        (c["code"], c["reason"])
+        for c in evaluation["gates"]["orders"]["checks"]
+        if c["status"] == "not_evaluated"
+    }
+    assert reasons == {("max_quality_score_drop", "schema_changed")}, reasons
+    assert evaluation["gates"]["orders"]["baseline"]["schema"]["added"] == ["channel"]
+    assert ledger.active(ws.db, "shop")[0] == first.run_id
+
+    # The operator starts a v2 baseline on purpose.
+    second = promote(ws, gated.run_id, "first batch under contract v2", rebaseline=True)
+    assert second.outcome == "accepted", second.lines
+    record = ledger.latest_evaluation(ws.db, second.run_id)
+    assert (record["detail"]["baseline"], record["detail"]["rebaseline"]) == (None, True)
     assert ledger.get_run(ws.db, second.run_id).contract_version == 2
     columns = [r[0] for r in ws.db.execute("DESCRIBE published.orders").fetchall()]
     assert "channel" in columns
@@ -74,7 +91,8 @@ def test_a_v1_publication_survives_v2(ws, snapshots, v2, tmp_path):
     columns = [r[0] for r in ws.db.execute("DESCRIBE published.orders").fetchall()]
     assert "channel" not in columns
     assert reevaluate(ws, first.run_id).outcome == "accepted"
-    assert reevaluate(ws, second.run_id).outcome == "accepted"
+    # `reevaluate` measures a run against its base publication, the v1 one.
+    assert reevaluate(ws, second.run_id).outcome == "inconclusive"
 
 
 def test_runs_record_the_contract_files_they_loaded_under(ws, snapshots):

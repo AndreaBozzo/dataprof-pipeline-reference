@@ -32,11 +32,22 @@ created -> loading -> ready -> evaluated (accepted | rejected | inconclusive | o
 - dataprof: row floor (`min_rows`), no nulls in required columns (exact
   `max_null_count`), a null-rate limit on `orders.customer_id`, unique business
   keys (`unique_columns`), a freshness ceiling on `orders.ordered_at`
-  (`max_date_age`, 2 days), and a required completeness assessment,
-  `scope="full_source"`, on the explicit business projection
+  (`max_date_age`, 2 days), amount bounds (`min_value`, `max_value`), a
+  declared type per column (`column_types`), and a required completeness
+  assessment, `scope="full_source"`, on the explicit business projection
   (`contracts/v1/policy.json`). Each batch is profiled at its manifest's
-  `as_of` day, so the evidence does not depend on when it was evaluated.
-- SQL: amount range, currency set, orders to customers reference.
+  `as_of` day, so the evidence does not depend on when it was evaluated, and
+  each report records the batch's input digest as its `source_version`.
+- Change from the baseline, decided by dataprof: row count drop, the rise of
+  the `orders.customer_id` null rate, and the overall score drop. The
+  baseline is the evaluation that published the run's base publication: the
+  last accepted batch when the run started. A batch that does not pass leaves
+  it where it was; every evaluation of a run uses the same one. The first
+  batch has none, and dataprof records that. A baseline from another contract
+  version leaves the score rule undecided, so the run is inconclusive;
+  `promote --rebaseline` accepts such a run without a baseline, on purpose.
+  Each evaluation stores dataprof's `compare()` of the baseline and the run.
+- SQL: currency set, orders to customers reference.
 - Outcome: any failed check rejects; otherwise any inconclusive check makes
   it inconclusive; otherwise accepted. An unknown verdict is an error.
 - Not gated: overall and dimension scores. They are kept in the stored
@@ -66,7 +77,7 @@ regenerated with `export`.
 | --- | --- |
 | `control.runs` | batch ID and digest, manifest, candidate, base publication, contract version and digests, versions |
 | `control.run_stages` | stage history per run |
-| `control.evaluations` | policy and contract digests, projections, Arrow schemas, reports, gate results, SQL results, outcome, publication decision |
+| `control.evaluations` | policy and contract digests, projections, Arrow schemas, reports, gate results, SQL results, outcome, publication decision; the baseline used and the comparison with it in `detail` |
 | `control.publications` | publish, promote and rollback events with previous target and reason |
 | `control.active_publication` | current target per dataset group |
 
