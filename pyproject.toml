@@ -61,5 +61,6 @@ select = ["E", "F", "I", "B", "UP", "SIM"]
 testpaths = ["tests"]
 
 [tool.uv]
-# sqlglot 30.22.0 breaks dlt 1.31.0 dataset lineage (dlt-hub/dlt#4537).
+# sqlglot 30.22.0 breaks dlt 1.31.0 dataset lineage (dlt-hub/dlt#4537); fixed in
+# dlt 1.32.0 (dlt-hub/dlt#4538), so drop this constraint with the dlt bump.
 constraint-dependencies = ["sqlglot<30.22"]

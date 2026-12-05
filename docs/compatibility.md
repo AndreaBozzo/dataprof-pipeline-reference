@@ -18,7 +18,7 @@ Locked in `uv.lock`. Verified on Windows 11 with:
 
 | Library | Affected | Effect here | Handling | Tracking |
 | --- | --- | --- | --- | --- |
-| sqlglot | 30.22.0 with dlt 1.31.0 | `pipeline.dataset()[...].arrow()` raises `TypeError` in lineage | `sqlglot<30.22` constraint; only the route parity test uses this API | dlt-hub/dlt#4537 |
+| sqlglot | 30.22.0 with dlt 1.31.0; fixed in dlt 1.32.0 | `pipeline.dataset()[...].arrow()` raises `TypeError` in lineage | `sqlglot<30.22` constraint while dlt stays at 1.31.0; drop it when dlt is bumped to 1.32.0 or later. Only the route parity test uses this API | dlt-hub/dlt#4537, fixed by dlt-hub/dlt#4538 |
 | dataprof | 0.12.0, fixed in 0.13.0 | `N/A`, `None`, `\N` are values, not nulls | Fixture IDs never use them; `tests/test_compat.py` | AndreaBozzo/dataprof#813 |
 | dataprof | 0.12.0, fixed in 0.13.0 | Zero-padded codes are typed integer | Fixture IDs carry a letter prefix; `tests/test_compat.py` | AndreaBozzo/dataprof#814 |
 | dataprof | 0.12.0 to 0.13.1, fixed in 0.14.0 | Timeliness reads the clock | Policy v4 profiles at the manifest's `as_of` | [findings](findings.md) G1 |
