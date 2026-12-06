@@ -33,6 +33,7 @@ jobs:
           gen negative_amount b3 9
           gen rising_guest_orders b4 11
           mkdir -p "$(dirname "$BASELINE")"
+          for b in b1 b2 b3 b4; do echo "REF_${b^^}=$(jq -r .as_of "$BATCHES/$b/manifest.json")" >> "$GITHUB_ENV"; done
 
       # Step 1: the first batch has no baseline; its pass becomes one.
       - id: b1
@@ -44,6 +45,12 @@ jobs:
           allow-missing-baseline: "true"
           promote: ${{ env.BASELINE }}
           source-version: b1
+          reference-date: ${{ env.REF_B1 }}
+          identifier-columns: |
+            order_id
+            customer_id
+          positive-columns: amount
+          temporal-columns: ordered_at
           dataprof-version: ${{ inputs.dataprof-version }}
           python-version: "3.12"
       - name: The first pass becomes the baseline
@@ -62,6 +69,12 @@ jobs:
           allow-missing-baseline: "true"
           promote: ${{ env.BASELINE }}
           source-version: b2
+          reference-date: ${{ env.REF_B2 }}
+          identifier-columns: |
+            order_id
+            customer_id
+          positive-columns: amount
+          temporal-columns: ordered_at
           dataprof-version: ${{ inputs.dataprof-version }}
           python-version: "3.12"
       - name: The second pass replaces the baseline
@@ -80,6 +93,12 @@ jobs:
           allow-missing-baseline: "true"
           promote: ${{ env.BASELINE }}
           source-version: b3
+          reference-date: ${{ env.REF_B3 }}
+          identifier-columns: |
+            order_id
+            customer_id
+          positive-columns: amount
+          temporal-columns: ordered_at
           fail-on-issues: "false"
           export-json-path: ${{ runner.temp }}/b3.json
           dataprof-version: ${{ inputs.dataprof-version }}
@@ -93,6 +112,12 @@ jobs:
           allow-missing-baseline: "true"
           promote: ${{ env.BASELINE }}
           source-version: b4
+          reference-date: ${{ env.REF_B4 }}
+          identifier-columns: |
+            order_id
+            customer_id
+          positive-columns: amount
+          temporal-columns: ordered_at
           fail-on-issues: "false"
           export-json-path: ${{ runner.temp }}/b4.json
           dataprof-version: ${{ inputs.dataprof-version }}
