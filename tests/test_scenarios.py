@@ -15,10 +15,13 @@ from pipeline_reference.workflow import run_snapshot
 # scenario -> (layer that must decide, text the evidence must contain)
 CAUGHT_BY = {
     "null_customer_ids": ("dataprof", "max_null_percentage"),
+    "rising_guest_orders": ("dataprof", "max_null_percentage_increase"),
     "duplicate_order_ids": ("dataprof", "unique_column"),
     "stale_orders": ("dataprof", "max_date_age"),
     "orphan_customer_ids": ("sql", "reference.orders.customer_id"),
-    "negative_amount": ("sql", "range.orders.amount"),
+    "negative_amount": ("dataprof", "min_value"),
+    "amount_in_cents": ("dataprof", "max_value"),
+    "numeric_country_codes": ("dataprof", "column_type"),
     "unknown_currency": ("sql", "domain.orders.currency"),
     "extra_column": ("load", "columns` are frozen"),
     "bad_amount": ("load", "data_types` are frozen"),
@@ -76,10 +79,13 @@ def test_defect_is_caught_and_previous_publication_stays(ws, snapshots, name):
         assert verdicts == {"customers": "pass", "orders": "pass"}
     else:
         assert failed_sql == []
-        statuses = [c["status"] for c in evaluation["gates"]["orders"]["checks"]]
-        assert text in str(evaluation["gates"]["orders"]) and (
-            "failed" in statuses or "not_evaluated" in statuses
-        )
+        decided = [
+            c
+            for gate in evaluation["gates"].values()
+            for c in gate["checks"]
+            if c["status"] in ("failed", "not_evaluated")
+        ]
+        assert any(text in (c["code"], c["status"]) for c in decided), decided
 
 
 def test_duplicate_ids_are_distinct_rows_to_dlt(ws, snapshots):
@@ -121,15 +127,21 @@ def test_one_null_key_past_20000_rows_is_rejected():
         "'EUR' AS currency, TIMESTAMPTZ '2026-10-01 00:00:00+00' AS ordered_at "
         "FROM range(20001) r(i)"
     )
-    report = dataprof.profile(conn.sql("SELECT * FROM orders"), reference_date="2026-10-02")
-    gate = report.check(**contract.policy["dataprof"]["orders"]["check"])
+    report = dataprof.profile(
+        conn.sql("SELECT * FROM orders"),
+        reference_date="2026-10-02",
+        **contract.policy["dataprof"]["orders"]["hints"],
+    )
+    gate = report.check(
+        **contract.policy["dataprof"]["orders"]["check"], allow_missing_baseline=True
+    )
     failed = [(c["code"], c["column"]) for c in gate.to_dict()["checks"] if c["status"] == "failed"]
     assert failed == [("max_null_count", "order_id")]
     conn.close()
 
 
 def test_truncated_snapshot_is_caught_by_the_volume_floor(ws, snapshots):
-    """A consistent but cut-short extract passes every rule except dataprof's row floor."""
+    """A consistent but cut-short extract passes every rule except dataprof's row rules."""
     first = run_snapshot(ws, snapshots("healthy", "b1"))
     before = published_state(ws)
 
@@ -144,5 +156,6 @@ def test_truncated_snapshot_is_caught_by_the_volume_floor(ws, snapshots):
         table: [c["code"] for c in gate["checks"] if c["status"] == "failed"]
         for table, gate in evaluation["gates"].items()
     }
-    assert failed == {"customers": ["min_rows"], "orders": ["min_rows"]}
+    both = ["min_rows", "max_row_count_drop"]
+    assert failed == {"customers": both, "orders": both}
     assert first.outcome == "accepted"

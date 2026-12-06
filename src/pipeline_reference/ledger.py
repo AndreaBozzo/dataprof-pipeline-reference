@@ -375,6 +375,15 @@ def evaluations(conn: duckdb.DuckDBPyConnection, run_id: str) -> list[dict[str, 
     return result
 
 
+def evaluation(conn: duckdb.DuckDBPyConnection, evaluation_id: str) -> dict[str, Any]:
+    run_id = conn.execute(
+        "SELECT run_id FROM control.evaluations WHERE evaluation_id = ?", [evaluation_id]
+    ).fetchone()
+    if run_id is None:
+        raise LookupError(f"no evaluation {evaluation_id}")
+    return next(e for e in evaluations(conn, run_id[0]) if e["evaluation_id"] == evaluation_id)
+
+
 def latest_evaluation(conn: duckdb.DuckDBPyConnection, run_id: str) -> dict[str, Any] | None:
     found = evaluations(conn, run_id)
     return found[-1] if found else None

@@ -1,0 +1,134 @@
+name: acceptance
+
+# Step 8 of the dataprof 0.15 acceptance scenario: the checkpoint through the
+# GitHub Action. It runs a first batch, a later batch and two defects against
+# a saved baseline, on the dataprof version given, and reads the outputs.
+# Run it by hand on a release candidate published to PyPI.
+on:
+  workflow_dispatch:
+    inputs:
+      dataprof-version:
+        description: "dataprof version to install from PyPI, e.g. 0.15.0rc1"
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  checkpoint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --locked
+      - name: Write the batches
+        run: |
+          echo "BATCHES=$RUNNER_TEMP/batches" >> "$GITHUB_ENV"
+          echo "BASELINE=$RUNNER_TEMP/baseline/orders.json" >> "$GITHUB_ENV"
+          BATCHES="$RUNNER_TEMP/batches"
+          BASELINE="$RUNNER_TEMP/baseline/orders.json"
+          gen() { uv run python -m pipeline_reference generate --scenario "$1" --batch-id "$2" --seed "$3" --out "$BATCHES/$2"; }
+          gen healthy b1 1
+          gen healthy b2 7
+          gen negative_amount b3 9
+          gen rising_guest_orders b4 11
+          mkdir -p "$(dirname "$BASELINE")"
+          for b in b1 b2 b3 b4; do echo "REF_${b^^}=$(jq -r .as_of "$BATCHES/$b/manifest.json")" >> "$GITHUB_ENV"; done
+
+      # Step 1: the first batch has no baseline; its pass becomes one.
+      - id: b1
+        uses: AndreaBozzo/dataprof-action@v2
+        with:
+          file: ${{ env.BATCHES }}/b1/orders.jsonl
+          policy: ci/action-orders.policy.json
+          baseline: ${{ env.BASELINE }}
+          allow-missing-baseline: "true"
+          promote: ${{ env.BASELINE }}
+          source-version: b1
+          reference-date: ${{ env.REF_B1 }}
+          identifier-columns: |
+            order_id
+            customer_id
+          positive-columns: amount
+          temporal-columns: ordered_at
+          dataprof-version: ${{ inputs.dataprof-version }}
+          python-version: "3.12"
+      - name: The first pass becomes the baseline
+        run: |
+          test "${{ steps.b1.outputs.verdict }}" = pass
+          test -f "$BASELINE"
+          sha256sum "$BASELINE" | tee "$RUNNER_TEMP/after-b1"
+
+      # A later batch is checked against it, and its pass promotes it.
+      - id: b2
+        uses: AndreaBozzo/dataprof-action@v2
+        with:
+          file: ${{ env.BATCHES }}/b2/orders.jsonl
+          policy: ci/action-orders.policy.json
+          baseline: ${{ env.BASELINE }}
+          allow-missing-baseline: "true"
+          promote: ${{ env.BASELINE }}
+          source-version: b2
+          reference-date: ${{ env.REF_B2 }}
+          identifier-columns: |
+            order_id
+            customer_id
+          positive-columns: amount
+          temporal-columns: ordered_at
+          dataprof-version: ${{ inputs.dataprof-version }}
+          python-version: "3.12"
+      - name: The second pass replaces the baseline
+        run: |
+          test "${{ steps.b2.outputs.verdict }}" = pass
+          ! sha256sum --check --status "$RUNNER_TEMP/after-b1"
+          sha256sum "$BASELINE" > "$RUNNER_TEMP/after-b2"
+
+      # Step 2: defects dataprof catches itself; a failure keeps the baseline.
+      - id: b3
+        uses: AndreaBozzo/dataprof-action@v2
+        with:
+          file: ${{ env.BATCHES }}/b3/orders.jsonl
+          policy: ci/action-orders.policy.json
+          baseline: ${{ env.BASELINE }}
+          allow-missing-baseline: "true"
+          promote: ${{ env.BASELINE }}
+          source-version: b3
+          reference-date: ${{ env.REF_B3 }}
+          identifier-columns: |
+            order_id
+            customer_id
+          positive-columns: amount
+          temporal-columns: ordered_at
+          fail-on-issues: "false"
+          export-json-path: ${{ runner.temp }}/b3.json
+          dataprof-version: ${{ inputs.dataprof-version }}
+          python-version: "3.12"
+      - id: b4
+        uses: AndreaBozzo/dataprof-action@v2
+        with:
+          file: ${{ env.BATCHES }}/b4/orders.jsonl
+          policy: ci/action-orders.policy.json
+          baseline: ${{ env.BASELINE }}
+          allow-missing-baseline: "true"
+          promote: ${{ env.BASELINE }}
+          source-version: b4
+          reference-date: ${{ env.REF_B4 }}
+          identifier-columns: |
+            order_id
+            customer_id
+          positive-columns: amount
+          temporal-columns: ordered_at
+          fail-on-issues: "false"
+          export-json-path: ${{ runner.temp }}/b4.json
+          dataprof-version: ${{ inputs.dataprof-version }}
+          python-version: "3.12"
+      - name: Each defect fails on its own rule and keeps the baseline
+        run: |
+          test "${{ steps.b3.outputs.verdict }}" = fail
+          test "${{ steps.b4.outputs.verdict }}" = fail
+          test "${{ steps.b3.outputs.violations-count }}" = 1
+          test "${{ steps.b4.outputs.violations-count }}" = 1
+          sha256sum --check "$RUNNER_TEMP/after-b2"
+          failed() { jq -r '[.checks[] | select(.status == "failed") | .code] | join(",")' "$1"; }
+          test "$(failed "$RUNNER_TEMP/b3.json")" = min_value
+          test "$(failed "$RUNNER_TEMP/b4.json")" = max_null_percentage_increase

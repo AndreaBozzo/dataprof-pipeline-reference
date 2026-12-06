@@ -1,0 +1,18 @@
+{
+  "min_rows": 1000,
+  "max_null_percentage": {"customer_id": 2.0},
+  "max_null_count": {"order_id": 0, "amount": 0, "currency": 0, "ordered_at": 0},
+  "unique_columns": ["order_id"],
+  "max_date_age": {"ordered_at": 2},
+  "min_value": {"amount": 0},
+  "max_value": {"amount": 100000},
+  "column_types": {
+    "order_id": "identifier",
+    "customer_id": "identifier",
+    "amount": "float",
+    "currency": "string",
+    "ordered_at": "date"
+  },
+  "max_row_count_drop": 20.0,
+  "max_null_percentage_increase": {"customer_id": 1.0}
+}

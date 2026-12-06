@@ -1,9 +1,10 @@
 """Gates on a ready candidate: dataprof policies and SQL business assertions.
 
-dataprof decides what its policy says (pass, fail, inconclusive), business-key
-uniqueness and freshness included. SQL covers what one profiled table cannot
-say: value domains and cross-table references. This module only combines the two; it does
-not reinterpret a dataprof verdict.
+dataprof decides what its policy says (pass, fail, inconclusive): business-key
+uniqueness, freshness, value bounds, declared types, and change from the
+baseline, the report of the publication the run started from. SQL covers what
+one profiled table cannot say: value sets and cross-table references. This
+module only combines the two; it does not reinterpret a dataprof verdict.
 """
 
 from __future__ import annotations
@@ -30,6 +31,32 @@ class UnknownVerdict(RuntimeError):
     """dataprof returned a verdict this runner does not know; never promote on it."""
 
 
+@dataclass(frozen=True)
+class Baseline:
+    """The accepted evaluation a run is measured against: its base publication's."""
+
+    event_id: str
+    run_id: str
+    evaluation_id: str
+    contract_version: int
+    reports: dict[str, Any]
+
+    def describe(self) -> dict[str, Any]:
+        return {
+            "event_id": self.event_id,
+            "run_id": self.run_id,
+            "evaluation_id": self.evaluation_id,
+            "contract_version": self.contract_version,
+        }
+
+    def report(self, table: str) -> dataprof.ProfileReport | None:
+        """The stored report for ``table``; None when the baseline has no such table."""
+        document = self.reports.get(table)
+        if document is None:
+            return None
+        return dataprof.ProfileReport.from_json(json.dumps(document))
+
+
 @dataclass
 class Evidence:
     projections: dict[str, str] = field(default_factory=dict)
@@ -38,6 +65,10 @@ class Evidence:
     gates: dict[str, Any] = field(default_factory=dict)
     sql_assertions: list[dict[str, Any]] = field(default_factory=list)
     profile_options: dict[str, Any] = field(default_factory=dict)
+    #: The baseline's identity, None when the run had none to compare with.
+    baseline: dict[str, Any] | None = None
+    #: ``compare()`` of each table's baseline report with this one.
+    changes: dict[str, Any] = field(default_factory=dict)
 
     @property
     def verdicts(self) -> dict[str, str]:
@@ -72,6 +103,7 @@ def profile_table(
     table: str,
     max_rows: int | None,
     reference_date: str | None = None,
+    source_version: str | None = None,
 ) -> tuple[str, list[list[str]], Any]:
     spec = contract.tables[table]
     projection = spec.projection(schema)
@@ -82,7 +114,12 @@ def profile_table(
     if faults.active() == "arrow_producer":
         source = _failing_stream(relation)
     report = dataprof.profile(
-        source, name=f"{schema}.{table}", max_rows=max_rows, reference_date=reference_date, **hints
+        source,
+        name=f"{schema}.{table}",
+        max_rows=max_rows,
+        reference_date=reference_date,
+        source_version=source_version,
+        **hints,
     )
     return projection, [[f.name, str(f.type)] for f in arrow_schema], report
 
@@ -94,13 +131,31 @@ def run_gates(
     *,
     max_rows: int | None = None,
     reference_date: str | None = None,
+    baseline: Baseline | None = None,
+    source_version: str | None = None,
 ) -> Evidence:
-    evidence = Evidence(profile_options={"max_rows": max_rows, "reference_date": reference_date})
+    """Profile and gate each table, against ``baseline`` when there is one.
+
+    Without a baseline (the first accepted batch, or an operator starting a new
+    one) dataprof is told a missing baseline is expected, and records that.
+    ``source_version`` is recorded in each report as the data it describes.
+    """
+    evidence = Evidence(
+        profile_options={"max_rows": max_rows, "reference_date": reference_date},
+        baseline=baseline.describe() if baseline else None,
+    )
     for table in contract.tables:
         projection, arrow_schema, report = profile_table(
-            conn, contract, schema, table, max_rows, reference_date
+            conn, contract, schema, table, max_rows, reference_date, source_version
         )
-        gate = report.check(**contract.policy["dataprof"][table]["check"])
+        base_report = baseline.report(table) if baseline else None
+        gate = report.check(
+            **contract.policy["dataprof"][table]["check"],
+            baseline=base_report,
+            allow_missing_baseline=base_report is None,
+        )
+        if base_report is not None:
+            evidence.changes[table] = base_report.compare(report)
         if gate.verdict not in VERDICTS:
             raise UnknownVerdict(f"{table}: dataprof verdict {gate.verdict!r}")
         evidence.projections[table] = projection
@@ -118,14 +173,6 @@ def _assertions(contract: Contract, schema: str) -> list[dict[str, Any]]:
     orders = f"{s}.{identifier('orders')}"
     customers = f"{s}.{identifier('customers')}"
     found += [
-        {
-            "id": "range.orders.amount",
-            "description": "no negative amount",
-            "sql": f"SELECT count(*) FROM {orders} WHERE amount < 0",
-            "params": [],
-            "comparator": "==",
-            "threshold": 0,
-        },
         {
             "id": "domain.orders.currency",
             "description": "currency is one of the documented codes",
