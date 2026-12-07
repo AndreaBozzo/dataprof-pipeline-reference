@@ -51,6 +51,7 @@ def test_null_markers(conn):
             "0.14.0": "fail",
             "0.14.1": "fail",
             "0.15.0": "fail",
+            "0.15.1": "fail",
         },
         "AndreaBozzo/dataprof#813",
     )
@@ -70,6 +71,7 @@ def test_zero_padded_codes(conn):
             "0.14.0": "String",
             "0.14.1": "String",
             "0.15.0": "String",
+            "0.15.1": "String",
         },
         "AndreaBozzo/dataprof#814",
     )
