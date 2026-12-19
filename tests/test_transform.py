@@ -443,3 +443,64 @@ def test_each_attempt_exports_its_files_and_export_rewrites_them(
     assert {name: (out / name).read_bytes() for name in names} == written
     # dbt's own artifacts stay where dbt wrote them.
     assert (out / "target" / "run_results.json").is_file()
+
+
+def _without_gbp(dest: Path) -> Path:
+    """A deliberate model change: orders_enriched stops carrying GBP orders (a third)."""
+    project = _copy_project(dest)
+    model = project / "models" / "orders_enriched.sql"
+    model.write_text(
+        model.read_text(encoding="utf-8").rstrip("\n") + "\nwhere o.currency <> 'GBP'\n",
+        encoding="utf-8",
+    )
+    return project
+
+
+def test_rebaseline_accepts_a_deliberate_mart_change_the_baseline_rejects(
+    cloned_ws_path: Path, tmp_path: Path
+):
+    with Workspace(cloned_ws_path) as ws:
+        before_marts = _marts_state(ws)
+        snap = _make_snapshot(tmp_path / "inputs", "healthy", "b2", seed=scenarios.SEED + 10)
+        assert run_snapshot(ws, snap).outcome == "accepted"
+        project = _without_gbp(tmp_path / "no_gbp")
+
+        judged = transform(ws, project_dir=project)
+        assert judged.outcome == "rejected", judged.lines
+        assert any("FAILED" in line and "max_row_count_drop" in line for line in judged.lines)
+        assert _marts_state(ws) == before_marts
+
+        rebased = transform(ws, project_dir=project, rebaseline=True, reason="GBP leaves the mart")
+        assert rebased.outcome == "accepted", rebased.lines
+        record = ledger.transformation(ws.db, rebased.transformation_id)
+        assert record["detail"]["rebaseline"] is True
+        assert record["detail"]["baseline"] is None
+        assert record["detail"]["reason"] == "GBP leaves the mart"
+        assert ledger.active_marts(ws.db, "shop")[0] == rebased.transformation_id
+        summary = ws.exports / "transformations" / rebased.transformation_id / "summary.txt"
+        text = summary.read_text(encoding="utf-8")
+        assert "gated without a baseline (rebaseline): GBP leaves the mart" in text
+
+
+def test_profile_cap_leaves_marts_inconclusive_and_unchanged(cloned_ws_path: Path, tmp_path: Path):
+    with Workspace(cloned_ws_path) as ws:
+        before_marts = _marts_state(ws)
+        snap = _make_snapshot(tmp_path / "inputs", "healthy", "b2", seed=scenarios.SEED + 11)
+        assert run_snapshot(ws, snap).outcome == "accepted"
+
+        result = transform(ws, max_rows=100)
+
+        assert result.outcome == "inconclusive", result.lines
+        assert result.exit_code == 2
+        assert _marts_state(ws) == before_marts
+        record = ledger.transformation(ws.db, result.transformation_id)
+        assert record["detail"]["profile_options"] == {"max_rows": 100}
+        assert record["live_marts_schema"] is None
+
+
+def test_rebaseline_without_reason_is_a_usage_error(cloned_ws_path: Path):
+    proc = cli(cloned_ws_path, "transform", "--rebaseline")
+    assert proc.returncode == 3
+    assert "--rebaseline needs --reason" in proc.stderr
+    with Workspace(cloned_ws_path) as ws:
+        assert len(ledger.transformations(ws.db, "shop")) == 1

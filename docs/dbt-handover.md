@@ -75,6 +75,9 @@ rebuild marts by itself: `status` shows the lag and `transform` rebuilds.
   baseline whose policy does not allow that): exit 2, marts unchanged.
 - Crash between dbt and the swap: `transform` again builds a fresh schema;
   the leftover one stays as evidence and is never read.
+- Options: `--profile-max-rows` caps mart profiling (inconclusive, no swap);
+  `--rebaseline --reason` gates without the active marts as baseline, for a
+  deliberate model change.
 - Export: each attempt writes its summary, decision and mart reports beside
   dbt's artifacts; `export` takes a transformation ID to rewrite them.
 - Retention: after each attempt that built a schema, the runner keeps the

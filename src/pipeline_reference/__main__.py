@@ -286,6 +286,13 @@ def main(argv: Sequence[str] | None = None) -> int:
         default=None,
         help="dbt project directory (defaults to the bundled project)",
     )
+    with_cap(p)
+    p.add_argument(
+        "--rebaseline",
+        action="store_true",
+        help="gate the marts without the active marts as baseline (needs --reason)",
+    )
+    p.add_argument("--reason", default=None, help="why the marts are rebaselined")
     with_ws(sub.add_parser("status", help="active publication, marts, runs and events"))
     p = with_ws(sub.add_parser("resume", help="continue an interrupted run"))
     p.add_argument("run_id")
@@ -325,6 +332,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     p.add_argument("--fixture", type=Path, default=None, help="known-good snapshot to load")
 
     args = parser.parse_args(argv)
+    if args.command == "transform":
+        if args.rebaseline and not (args.reason or "").strip():
+            parser.error("--rebaseline needs --reason")
+        if args.profile_max_rows is not None and args.profile_max_rows < 1:
+            parser.error("--profile-max-rows must be at least 1")
     try:
         if args.command == "generate":
             generate(
@@ -350,7 +362,15 @@ def main(argv: Sequence[str] | None = None) -> int:
                     return _emit(transform(ws, project_dir=args.project_dir))
                 return code
             if args.command == "transform":
-                return _emit(transform(ws, project_dir=args.project_dir))
+                return _emit(
+                    transform(
+                        ws,
+                        project_dir=args.project_dir,
+                        max_rows=args.profile_max_rows,
+                        rebaseline=args.rebaseline,
+                        reason=args.reason,
+                    )
+                )
             if args.command == "status":
                 return _emit(status(ws))
             if args.command == "resume":

@@ -62,7 +62,7 @@ uv run python -c "import duckdb; print(duckdb.connect('.runs/demo/reference.duck
 | Command | Does |
 | --- | --- |
 | `run --snapshot DIR [--transform] [--project-dir DIR]` | load, gate, publish if accepted; with `--transform`, build and gate marts too |
-| `transform [--project-dir DIR]` | build, gate and atomically swap `marts.*` from the active publication |
+| `transform [--project-dir DIR] [--profile-max-rows N] [--rebaseline --reason TEXT]` | build, gate and atomically swap `marts.*` from the active publication |
 | `status` | active publication, active marts and lag, runs, events, transformations |
 | `resume RUN_ID` | continue an interrupted run |
 | `reevaluate RUN_ID` | new evaluation under the current policy and dependencies; never publishes |

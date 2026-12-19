@@ -81,6 +81,14 @@ uv run python -m pipeline_reference transform --workspace W [--project-dir DIR]
 - `transform` builds marts for the active publication. If nothing is published
   yet, it exits 3 (`input_error`). If `control.active_marts` already matches
   the active publication event, it exits 0 without running dbt again.
+- `transform --profile-max-rows N` profiles at most N rows of each mart; the
+  `full_source` mart policies then stay inconclusive (exit 2) and nothing is
+  swapped, as with `run --profile-max-rows`.
+- `transform --rebaseline --reason TEXT` gates the marts without the active
+  marts as baseline, as a first build is. Use it for a deliberate model or seed
+  change that the rules about change would reject (for example a mart that
+  stops carrying a currency). Absolute rules still apply; the attempt records
+  the reason and that no baseline was used.
 - `run --transform` chains `transform` after an accepted publication under the
   same workspace lock and exits with the transform's exit code.
 - If a dbt test or dataprof mart gate fails, `published.*` keeps the new batch

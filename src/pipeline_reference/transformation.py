@@ -215,6 +215,7 @@ def _gate_marts(
     publication_id: str,
     reference_date: str | None,
     baseline_reports: dict[str, Any] | None,
+    max_rows: int | None = None,
 ) -> tuple[dict[str, str], dict[str, Any], dict[str, Any], dict[str, Any], str]:
     hints_by_mart = _load_hints(project)
     policy_digests: dict[str, str] = {}
@@ -229,6 +230,7 @@ def _gate_marts(
         report = dataprof.profile(
             relation,
             name=f"{marts_schema}.{mart}",
+            max_rows=max_rows,
             reference_date=reference_date,
             source_version=publication_id,
             **hints_by_mart.get(mart, {}),
@@ -352,15 +354,33 @@ def prune_mart_schemas(
 
 
 def transform(
-    ws: Workspace, project_dir: Path | None = None, *, keep: int = KEEP_MART_ATTEMPTS
+    ws: Workspace,
+    project_dir: Path | None = None,
+    *,
+    keep: int = KEEP_MART_ATTEMPTS,
+    max_rows: int | None = None,
+    rebaseline: bool = False,
+    reason: str | None = None,
 ) -> Result:
     """Build marts from the active publication with dbt, gate with dataprof, swap atomically.
+
+    ``max_rows`` caps how many rows of each mart dataprof profiles; the
+    ``full_source`` mart policies then stay inconclusive and nothing is
+    swapped, as with ``run --profile-max-rows``. ``rebaseline`` gates the marts
+    without the active marts' reports, as a first build is, for a deliberate
+    change no baseline can judge (a new model or seed); rules about change are
+    then not evaluated, and the attempt records the operator's ``reason``,
+    which is required with it.
 
     After an attempt that built a schema, older attempt schemas are pruned (see
     ``prune_mart_schemas``); a pruning failure is reported and changes nothing
     about the attempt's outcome.
     """
-    result = _transform(ws, project_dir)
+    if rebaseline and not (reason or "").strip():
+        raise ValueError("rebaseline needs a reason")
+    if max_rows is not None and max_rows < 1:
+        raise ValueError("max_rows must be at least 1")
+    result = _transform(ws, project_dir, max_rows=max_rows, rebaseline=rebaseline, reason=reason)
     if result.transformation_id is None or result.outcome == DONE:
         return result
     try:
@@ -394,8 +414,14 @@ def _transformation_summary(record: dict[str, Any]) -> list[str]:
         lines.append(f"  dbt: {len(tests) - len(failed)} of {len(tests)} tests passed")
     lines += [f"  dbt test FAILED {r['unique_id']}  failures {r.get('failures')}" for r in failed]
     lines += [f"  dbt error {r['unique_id']}: {r.get('message')}" for r in errors]
+    detail = record.get("detail") or {}
+    max_rows = (detail.get("profile_options") or {}).get("max_rows")
+    if max_rows is not None:
+        lines.append(f"  note: marts profiled with a cap of {max_rows} rows")
+    if detail.get("rebaseline"):
+        lines.append(f"  note: gated without a baseline (rebaseline): {detail.get('reason')}")
     lines += _format_gates(record.get("gates") or {})
-    error = (record.get("detail") or {}).get("error")
+    error = detail.get("error")
     if error:
         lines.append(f"  error: {error}")
     lines.append(f"outcome: {record['outcome']}")
@@ -431,7 +457,14 @@ def export_any(ws: Workspace, item_id: str) -> Result:
     return Result(DONE, [f"exported {out}"], transformation_id=item_id)
 
 
-def _transform(ws: Workspace, project_dir: Path | None) -> Result:
+def _transform(
+    ws: Workspace,
+    project_dir: Path | None,
+    *,
+    max_rows: int | None,
+    rebaseline: bool,
+    reason: str | None,
+) -> Result:
     contract = load_contract(DEFAULT_VERSION)
     group = contract.dataset_group
     current_pub = ledger.active(ws.db, group)
@@ -465,6 +498,8 @@ def _transform(ws: Workspace, project_dir: Path | None) -> Result:
     base_record = (
         ledger.transformation(ws.db, current_marts[0]) if current_marts is not None else None
     )
+    if rebaseline:
+        base_record = None
     baseline_reports = (base_record.get("reports") or None) if base_record is not None else None
     baseline_info = (
         {
@@ -503,7 +538,15 @@ def _transform(ws: Workspace, project_dir: Path | None) -> Result:
         "project_dir": str(project),
         "target_path": str(target_path),
         "baseline": baseline_info,
+        "profile_options": {"max_rows": max_rows},
+        "rebaseline": rebaseline,
+        "reason": reason,
     }
+    notes = []
+    if max_rows is not None:
+        notes.append(f"  note: marts profiled with a cap of {max_rows} rows")
+    if rebaseline:
+        notes.append(f"  note: gated without a baseline (rebaseline): {reason}")
 
     if dbt_outcome.exception is not None or dbt_outcome.errors:
         error_lines = []
@@ -583,6 +626,7 @@ def _transform(ws: Workspace, project_dir: Path | None) -> Result:
             publication_id=pub_event_id,
             reference_date=pub_run.manifest.get("as_of"),
             baseline_reports=baseline_reports,
+            max_rows=max_rows,
         )
         live_schema: str | None = None
         if outcome == ACCEPTED:
@@ -636,6 +680,7 @@ def _transform(ws: Workspace, project_dir: Path | None) -> Result:
     lines = (
         header
         + [f"  dbt: {len(dbt_tests)} tests passed"]
+        + notes
         + _format_gates(gates)
         + [f"outcome: {outcome}", *_marts_status(ws, contract)]
     )
