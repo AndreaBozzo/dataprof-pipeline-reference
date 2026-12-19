@@ -143,6 +143,9 @@ def run_dbt_build(
         ]
         dbt_res = dbtRunner().invoke(args)
     finally:
+        # The profile sets keep_open: false, which releases the file. This
+        # covers a project copy (--project-dir) whose profile leaves it out
+        # (duckdb/dbt-duckdb#616 documents both routes).
         DuckDBConnectionManager.close_all_connections()
         for key, previous in saved.items():
             if previous is None:

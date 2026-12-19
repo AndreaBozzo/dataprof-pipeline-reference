@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import json
 import shutil
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -504,3 +506,35 @@ def test_rebaseline_without_reason_is_a_usage_error(cloned_ws_path: Path):
     assert "--rebaseline needs --reason" in proc.stderr
     with Workspace(cloned_ws_path) as ws:
         assert len(ledger.transformations(ws.db, "shop")) == 1
+
+
+def test_bundled_profile_releases_the_database_file_without_the_fallback(
+    cloned_ws_path: Path, tmp_path: Path, monkeypatch
+):
+    """keep_open: false alone lets another process write the file after dbt returns."""
+    from dbt.adapters.duckdb.connections import DuckDBConnectionManager
+
+    monkeypatch.setattr(
+        DuckDBConnectionManager, "close_all_connections", classmethod(lambda cls: None)
+    )
+    with Workspace(cloned_ws_path) as ws:
+        active = ledger.active(ws.db, "shop")
+        assert active is not None
+        pub_run, pub_event = active
+        with ws.yield_connection() as db_path:
+            outcome = run_dbt_build(
+                db_path,
+                DEFAULT_PROJECT,
+                "marts_t20000101t000000_00000f",
+                tmp_path / "target",
+                tmp_path / "logs",
+                publication_id=pub_event,
+                run_id=pub_run,
+            )
+            assert outcome.success, outcome
+            other = subprocess.run(
+                [sys.executable, "-c", f"import duckdb; duckdb.connect(r'{db_path}').close()"],
+                capture_output=True,
+                text=True,
+            )
+            assert other.returncode == 0, other.stderr

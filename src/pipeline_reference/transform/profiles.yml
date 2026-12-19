@@ -6,5 +6,9 @@ shop_marts:
       path: "{{ env_var('PIPELINE_REFERENCE_DB_PATH') }}"
       schema: "{{ env_var('PIPELINE_REFERENCE_MARTS_SCHEMA') }}"
       threads: 1
+      # dbt-duckdb holds the database file open after a run unless told not to
+      # (keep_open defaults to true since 1.10.0). The runner reopens the file
+      # right after dbt, in the same process, so dbt must release it.
+      keep_open: false
       settings:
         TimeZone: UTC
