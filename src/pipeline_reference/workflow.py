@@ -8,6 +8,7 @@ import os
 import platform
 import subprocess
 import tempfile
+from collections.abc import Generator
 from dataclasses import dataclass, field
 from importlib import metadata
 from pathlib import Path
@@ -74,6 +75,7 @@ class Result:
     lines: list[str] = field(default_factory=list)
     run_id: str | None = None
     event_id: str | None = None
+    transformation_id: str | None = None
 
     @property
     def exit_code(self) -> int:
@@ -82,7 +84,7 @@ class Result:
 
 def versions() -> dict[str, Any]:
     found: dict[str, Any] = {"python": platform.python_version()}
-    for name in ("dataprof", "dlt", "duckdb", "pyarrow", "portalocker"):
+    for name in ("dataprof", "dbt-core", "dbt-duckdb", "dlt", "duckdb", "pyarrow", "portalocker"):
         found[name] = metadata.version(name)
     build = dataprof.capabilities()
     found["dataprof_build"] = {"commit": build.commit, "dirty": build.dirty}
@@ -157,6 +159,19 @@ class Workspace:
     def db(self) -> duckdb.DuckDBPyConnection:
         assert self.conn is not None, "workspace is not open"
         return self.conn
+
+    @contextlib.contextmanager
+    def yield_connection(self) -> Generator[Path]:
+        """Close the DuckDB connection while keeping the workspace lock, then reopen."""
+        assert self.conn is not None, "workspace is not open"
+        db_path = self.path / DATABASE
+        self.conn.close()
+        self.conn = None
+        try:
+            yield db_path
+        finally:
+            self.conn = duckdb.connect(str(db_path))
+            self.conn.execute("SET TimeZone = 'UTC'")
 
     def retained(self, run: ledger.Run) -> Snapshot:
         return Snapshot(self.inputs / run.run_id, run.manifest)
@@ -725,9 +740,26 @@ def describe(ws: Workspace, contract: Contract, run: ledger.Run) -> Result:
     return Result(exit_as, lines, run.run_id)
 
 
+def _marts_status(ws: Workspace, contract: Contract) -> list[str]:
+    current_pub = ledger.active(ws.db, contract.dataset_group)
+    current_marts = ledger.active_marts(ws.db, contract.dataset_group)
+    if current_marts is None:
+        if current_pub is None:
+            return ["marts: nothing has been transformed yet"]
+        return [f"marts: none (lags active publication {current_pub[1]})"]
+    trans_id, marts_pub_id = current_marts
+    if current_pub is not None and current_pub[1] == marts_pub_id:
+        return [f"marts: transformation {trans_id} (publication {marts_pub_id}, current)"]
+    active_pub_id = current_pub[1] if current_pub is not None else "none"
+    return [
+        f"marts: transformation {trans_id} "
+        f"(publication {marts_pub_id}, lags active publication {active_pub_id})"
+    ]
+
+
 def status(ws: Workspace) -> Result:
     contract = load_contract(DEFAULT_VERSION)
-    lines = _published(ws, contract)
+    lines = _published(ws, contract) + _marts_status(ws, contract)
     runs = ledger.all_runs(ws.db)
     if runs:
         lines.append("recent runs:")
@@ -746,6 +778,15 @@ def status(ws: Workspace) -> Result:
         reason = f"  reason: {event['reason']}" if event["reason"] else ""
         lines.append(
             f"  {event['event_id']}  {event['action']:<8} run {event['target_run_id']}{reason}"
+        )
+    transforms = ledger.transformations(ws.db, contract.dataset_group)
+    if transforms:
+        lines.append("transformations:")
+    for item in transforms:
+        live = f"  live {item['live_marts_schema']}" if item["live_marts_schema"] else ""
+        lines.append(
+            f"  {item['transformation_id']}  publication {item['publication_id']}  "
+            f"outcome {item['outcome']:<12}{live}"
         )
     return Result(DONE, lines)
 

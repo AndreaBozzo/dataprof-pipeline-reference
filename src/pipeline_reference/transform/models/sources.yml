@@ -1,0 +1,8 @@
+version: 2
+
+sources:
+  - name: published
+    schema: published
+    tables:
+      - name: customers
+      - name: orders

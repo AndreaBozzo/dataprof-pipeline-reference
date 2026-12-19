@@ -5,9 +5,10 @@
 | Part | Owns |
 | --- | --- |
 | dlt | extraction, normalization, loading, the frozen schema contract |
-| dataprof | profiles, gate checks and their verdicts |
+| dbt | SQL marts (`orders_enriched`, `revenue_by_region`), seeds, row tests |
+| dataprof | profiles, gate checks and their verdicts (candidate and mart layers) |
 | DuckDB | storage, SQL assertions, transactions |
-| this repo | runs, readiness, outcome, publication, recovery, evidence |
+| this repo | runs, readiness, outcome, publication, transformation swap, recovery, evidence |
 
 ## Run lifecycle
 
@@ -71,6 +72,27 @@ An exception rolls back and is then recorded as an `operational_error`
 evaluation in a new transaction. Exports are written after commit and can be
 regenerated with `export`.
 
+## Transformations (dbt marts)
+
+`transform` (and `run --transform` after an accepted publication) builds marts
+from the active publication while holding the workspace lock:
+
+1. Close the runner's DuckDB connection (keeping `.lock`) and invoke `dbt build`
+   in process via `dbtRunner` into a fresh schema `marts_<transformation_id>`,
+   writing dbt artifacts under `exports/transformations/<id>/`.
+2. An `on-run-start` macro fails the build if `control.active_publication` for
+   `shop` does not match the `publication_id` var.
+3. Read the outcome from `run_results.json`: dbt test failures reject the
+   attempt; dbt errors record `operational_error`.
+4. Reopen the connection and in one transaction profile each mart directly from
+   DuckDB (`source_version` = publication event ID), check it against
+   `policies/<mart>.json` with the active marts' reports as baseline, and if
+   accepted replace `marts.orders_enriched` and `marts.revenue_by_region`,
+   append the `control.transformations` row, and move `control.active_marts`.
+
+`rollback` moves `published.*` only; `status` reports that `marts.*` lags the
+active publication until `transform` rebuilds it.
+
 ## Evidence
 
 | Table | Holds |
@@ -80,6 +102,8 @@ regenerated with `export`.
 | `control.evaluations` | policy and contract digests, projections, Arrow schemas, reports, gate results, SQL results, outcome, publication decision; the baseline used and the comparison with it in `detail` |
 | `control.publications` | publish, promote and rollback events with previous target and reason |
 | `control.active_publication` | current target per dataset group |
+| `control.transformations` | transformation ID, publication and run IDs, `marts_schema`, dbt invocation ID, digests of `manifest.json` and `run_results.json`, policy digests, dataprof reports and gates, outcome, live schema, comparison against baseline |
+| `control.active_marts` | current transformation and publication event per dataset group |
 
 Rows are appended, never updated. Source digests cover retained input bytes only.
 Nothing here attests against changes made to the database outside the runner.

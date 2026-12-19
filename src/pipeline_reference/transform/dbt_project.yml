@@ -1,0 +1,27 @@
+name: shop_marts
+version: "1.0.0"
+profile: shop_marts
+
+model-paths: ["models"]
+seed-paths: ["seeds"]
+macro-paths: ["macros"]
+
+clean-targets:
+  - "target"
+  - "dbt_packages"
+
+flags:
+  send_anonymous_usage_stats: false
+
+on-run-start:
+  - "{{ assert_active_publication() }}"
+
+models:
+  shop_marts:
+    +materialized: table
+
+seeds:
+  shop_marts:
+    +column_types:
+      country_code: varchar
+      region: varchar

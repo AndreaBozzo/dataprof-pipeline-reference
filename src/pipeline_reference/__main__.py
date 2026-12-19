@@ -7,6 +7,7 @@ input or stale-target error. These are this project's codes, not dataprof's.
 from __future__ import annotations
 
 import argparse
+import shutil
 import sys
 import tempfile
 from collections.abc import Sequence
@@ -17,6 +18,7 @@ import yaml
 from . import scenarios
 from .contract import DEFAULT_VERSION, load_contract
 from .source import as_of_for, read_manifest, verify, write_snapshot
+from .transformation import DEFAULT_PROJECT, transform
 from .workflow import (
     ACCEPTED,
     REJECTED,
@@ -86,22 +88,41 @@ def _published_summary(ws: Workspace) -> tuple[str | None, list[tuple]]:
     return current[0], rows
 
 
+def _marts_summary(ws: Workspace) -> tuple[str | None, int, set[str]]:
+    from . import ledger
+
+    current = ledger.active_marts(ws.db, load_contract(DEFAULT_VERSION).dataset_group)
+    if current is None:
+        return None, 0, set()
+    count = ws.db.execute("SELECT count(*) FROM marts.orders_enriched").fetchone()
+    pubs = {
+        row[0]
+        for row in ws.db.execute(
+            "SELECT DISTINCT publication_id FROM marts.orders_enriched"
+        ).fetchall()
+    }
+    return current[1], int(count[0]) if count else 0, pubs
+
+
 def demo(workspace: Path) -> int:
-    """Healthy, rejected, repaired; exit 0 only when every expected outcome was seen."""
+    """Healthy, rejected, repaired, unmapped country and seed fix; exit 0 when all match."""
     if (workspace / "reference.duckdb").exists():
         print(f"{workspace} already holds a ledger; the demo needs a fresh workspace")
         return OPERATIONAL_EXIT
     inputs = workspace / "demo-inputs"
     second_seed = scenarios.SEED + 1
-    steps = [
-        ("batch-001", "healthy", scenarios.SEED, None, ACCEPTED),
-        ("batch-002", "null_customer_ids", second_seed, None, REJECTED),
-        ("batch-003", "healthy", second_seed, "batch-002", ACCEPTED),
+    third_seed = scenarios.SEED + 2
+    steps: list[tuple[str, str, int, str | None, str, str | None]] = [
+        ("batch-001", "healthy", scenarios.SEED, None, ACCEPTED, ACCEPTED),
+        ("batch-002", "null_customer_ids", second_seed, None, REJECTED, None),
+        ("batch-003", "healthy", second_seed, "batch-002", ACCEPTED, ACCEPTED),
+        ("batch-004", "unmapped_country", third_seed, None, ACCEPTED, REJECTED),
     ]
     seen_ok = True
     published_runs: list[str] = []
+    marts_publications: list[str] = []
     with Workspace(workspace) as ws:
-        for batch, scenario, seed, repairs, expected in steps:
+        for batch, scenario, seed, repairs, expected_ingest, expected_transform in steps:
             title = f"{batch}: {scenarios.SCENARIOS[scenario].description}"
             if repairs:
                 title += f", repairing {repairs}"
@@ -118,8 +139,8 @@ def demo(workspace: Path) -> int:
             print("published.orders by currency:")
             for currency, count, amount in rows:
                 print(f"  {currency}  {count:>6} orders  {amount:>14}")
-            if result.outcome != expected:
-                print(f"!! expected {expected}, got {result.outcome}")
+            if result.outcome != expected_ingest:
+                print(f"!! expected {expected_ingest}, got {result.outcome}")
                 seen_ok = False
             if target != expected_target:
                 print(f"!! expected published run {expected_target}, got {target}")
@@ -127,6 +148,56 @@ def demo(workspace: Path) -> int:
             if target is not None and sum(r[1] for r in rows) != 10_000:
                 print("!! published.orders does not hold the accepted batch's 10000 orders")
                 seen_ok = False
+
+            if result.outcome == ACCEPTED and expected_transform is not None:
+                trans = transform(ws)
+                _emit(trans)
+                if trans.outcome != expected_transform:
+                    print(f"!! expected transform {expected_transform}, got {trans.outcome}")
+                    seen_ok = False
+                if trans.outcome == ACCEPTED:
+                    if trans.event_id is None:
+                        raise RuntimeError(f"{batch}: transform accepted without a publication")
+                    marts_publications.append(trans.event_id)
+                expected_marts_pub = marts_publications[-1] if marts_publications else None
+                live_pub, mart_orders, mart_pubs = _marts_summary(ws)
+                if live_pub != expected_marts_pub:
+                    print(f"!! expected marts publication {expected_marts_pub}, got {live_pub}")
+                    seen_ok = False
+                if expected_marts_pub is not None and (
+                    mart_orders != 10_000 or mart_pubs != {expected_marts_pub}
+                ):
+                    print(
+                        f"!! marts.orders_enriched holds {mart_orders} rows for {sorted(mart_pubs)}"
+                    )
+                    seen_ok = False
+
+        print("\n== repair dbt seed: map PT to iberia and transform active publication")
+        repaired_project = workspace / "demo-transform"
+        shutil.copytree(DEFAULT_PROJECT, repaired_project)
+        seed_file = repaired_project / "seeds" / "country_regions.csv"
+        seed_text = seed_file.read_text(encoding="utf-8")
+        if not seed_text.endswith("\n"):
+            seed_text += "\n"
+        seed_file.write_text(seed_text + "PT,iberia\n", encoding="utf-8", newline="\n")
+        repaired = transform(ws, project_dir=repaired_project)
+        _emit(repaired)
+        if repaired.outcome != ACCEPTED:
+            print(f"!! expected repaired transform {ACCEPTED}, got {repaired.outcome}")
+            seen_ok = False
+        elif repaired.event_id is not None:
+            marts_publications.append(repaired.event_id)
+        expected_marts_pub = marts_publications[-1] if marts_publications else None
+        live_pub, mart_orders, mart_pubs = _marts_summary(ws)
+        if live_pub != expected_marts_pub:
+            print(f"!! expected marts publication {expected_marts_pub}, got {live_pub}")
+            seen_ok = False
+        if expected_marts_pub is not None and (
+            mart_orders != 10_000 or mart_pubs != {expected_marts_pub}
+        ):
+            print(f"!! marts.orders_enriched holds {mart_orders} rows for {sorted(mart_pubs)}")
+            seen_ok = False
+
         print()
         _emit(status(ws))
     print("\ndemo: all expected outcomes observed" if seen_ok else "\ndemo: FAILED")
@@ -192,11 +263,31 @@ def main(argv: Sequence[str] | None = None) -> int:
             help="profile at most this many rows; full_source checks then stay inconclusive",
         )
 
-    with_ws(sub.add_parser("demo", help="healthy, rejected and repaired batches end to end"))
+    with_ws(sub.add_parser("demo", help="healthy, rejected, repaired and dbt marts end to end"))
     p = with_ws(sub.add_parser("run", help="load, gate and maybe publish one snapshot"))
     p.add_argument("--snapshot", type=Path, required=True)
     with_cap(p)
-    with_ws(sub.add_parser("status", help="active publication, runs and events"))
+    p.add_argument(
+        "--transform",
+        action="store_true",
+        help="build and gate marts with dbt after an accepted publication",
+    )
+    p.add_argument(
+        "--project-dir",
+        type=Path,
+        default=None,
+        help="dbt project directory (with --transform; defaults to the bundled project)",
+    )
+    p = with_ws(
+        sub.add_parser("transform", help="build, gate and swap marts from the active publication")
+    )
+    p.add_argument(
+        "--project-dir",
+        type=Path,
+        default=None,
+        help="dbt project directory (defaults to the bundled project)",
+    )
+    with_ws(sub.add_parser("status", help="active publication, marts, runs and events"))
     p = with_ws(sub.add_parser("resume", help="continue an interrupted run"))
     p.add_argument("run_id")
     with_cap(p)
@@ -250,7 +341,13 @@ def main(argv: Sequence[str] | None = None) -> int:
             return demo(args.workspace)
         with Workspace(args.workspace) as ws:
             if args.command == "run":
-                return _emit(run_snapshot(ws, args.snapshot, max_rows=args.profile_max_rows))
+                result = run_snapshot(ws, args.snapshot, max_rows=args.profile_max_rows)
+                code = _emit(result)
+                if args.transform and result.outcome == ACCEPTED:
+                    return _emit(transform(ws, project_dir=args.project_dir))
+                return code
+            if args.command == "transform":
+                return _emit(transform(ws, project_dir=args.project_dir))
             if args.command == "status":
                 return _emit(status(ws))
             if args.command == "resume":

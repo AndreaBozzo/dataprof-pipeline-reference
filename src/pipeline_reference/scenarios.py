@@ -130,6 +130,19 @@ def _truncated_snapshot(rows: Rows, rnd: random.Random) -> None:
     rows["orders"] = [o for o in rows["orders"] if o["customer_id"] in kept]
 
 
+def _unmapped_country(rows: Rows, rnd: random.Random) -> None:
+    """10% of customers arrive with PT, a valid code not yet in the region seed.
+
+    Ingestion accepts the batch: country_code is valid non-null text and keys
+    hold. Downstream, orders_enriched left joins country_regions and produces
+    NULL regions, which dataprof's mart gate catches.
+    """
+    customers = rows["customers"]
+    target = round(len(customers) * 0.10)
+    for row in rnd.sample(customers, target):
+        row["country_code"] = "PT"
+
+
 SCENARIOS = {
     s.name: s
     for s in (
@@ -173,6 +186,12 @@ SCENARIOS = {
             "5% of each table, below the volume floor",
             "rejected",
             _truncated_snapshot,
+        ),
+        Scenario(
+            "unmapped_country",
+            "10% of customers have country_code PT, unmapped in the region seed",
+            "accepted",
+            _unmapped_country,
         ),
         Scenario(
             "capped_profile",

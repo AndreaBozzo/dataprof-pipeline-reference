@@ -1,0 +1,7 @@
+{
+  "min_rows": 1000,
+  "max_null_count": {"order_id": 0, "region": 0},
+  "unique_columns": ["order_id"],
+  "max_row_count_drop": 20.0,
+  "scope": "full_source"
+}

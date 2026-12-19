@@ -48,7 +48,7 @@ class TableSpec:
     columns: dict[str, dict[str, Any]]
 
     @property
-    def dlt_columns(self) -> dict[str, dict[str, Any]]:
+    def dlt_columns(self) -> dict[str, Any]:
         return {name: dict(spec["dlt"]) for name, spec in self.columns.items()}
 
     @property

@@ -1,0 +1,51 @@
+version: 2
+
+models:
+  - name: orders_enriched
+    columns:
+      - name: order_id
+        data_tests:
+          - unique
+          - not_null
+      - name: region
+        # No not_null here: accepted_values ignores NULLs, and dataprof's
+        # mart gate catches unmapped countries (NULL region).
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["benelux", "dach", "france", "iberia", "italy", "guest"]
+      - name: currency
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["EUR", "GBP", "USD"]
+      - name: amount
+        data_tests:
+          - not_null
+      - name: publication_id
+        data_tests:
+          - not_null
+
+  - name: revenue_by_region
+    columns:
+      - name: region
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["benelux", "dach", "france", "iberia", "italy", "guest"]
+      - name: currency
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["EUR", "GBP", "USD"]
+      - name: order_count
+        data_tests:
+          - not_null
+      - name: revenue
+        data_tests:
+          - not_null
+      - name: publication_id
+        data_tests:
+          - not_null

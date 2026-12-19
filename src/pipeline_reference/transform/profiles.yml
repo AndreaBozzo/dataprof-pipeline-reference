@@ -1,0 +1,10 @@
+shop_marts:
+  target: run
+  outputs:
+    run:
+      type: duckdb
+      path: "{{ env_var('PIPELINE_REFERENCE_DB_PATH') }}"
+      schema: "{{ env_var('PIPELINE_REFERENCE_MARTS_SCHEMA') }}"
+      threads: 1
+      settings:
+        TimeZone: UTC

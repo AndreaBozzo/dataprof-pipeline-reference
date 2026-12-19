@@ -15,7 +15,7 @@ from typing import Any
 
 import duckdb
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 
 MIGRATIONS: dict[int, list[str]] = {
     1: [
@@ -89,6 +89,35 @@ MIGRATIONS: dict[int, list[str]] = {
         "ALTER TABLE control.evaluations ADD COLUMN dlt_schema_digest VARCHAR",
         "ALTER TABLE control.runs ADD COLUMN columns_digest VARCHAR",
         "ALTER TABLE control.runs ADD COLUMN dlt_schema_digest VARCHAR",
+    ],
+    # 0.2.0: dbt transformations on top of accepted publications, gated by
+    # dataprof and swapped atomically through marts.* views.
+    3: [
+        "CREATE SCHEMA IF NOT EXISTS marts",
+        """CREATE TABLE control.transformations (
+            transformation_id VARCHAR PRIMARY KEY,
+            dataset_group VARCHAR NOT NULL,
+            run_id VARCHAR NOT NULL,
+            publication_id VARCHAR NOT NULL,
+            marts_schema VARCHAR NOT NULL,
+            dbt_invocation_id VARCHAR,
+            manifest_digest VARCHAR,
+            run_results_digest VARCHAR,
+            dbt_results VARCHAR,
+            policy_digests VARCHAR,
+            reports VARCHAR,
+            gates VARCHAR,
+            outcome VARCHAR NOT NULL,
+            live_marts_schema VARCHAR,
+            detail VARCHAR,
+            versions VARCHAR NOT NULL,
+            created_at TIMESTAMPTZ NOT NULL
+        )""",
+        """CREATE TABLE control.active_marts (
+            dataset_group VARCHAR PRIMARY KEY,
+            transformation_id VARCHAR NOT NULL,
+            publication_event_id VARCHAR NOT NULL
+        )""",
     ],
 }
 
@@ -436,3 +465,139 @@ def events_for_run(conn: duckdb.DuckDBPyConnection, run_id: str) -> list[str]:
             [run_id],
         ).fetchall()
     ]
+
+
+TRANSFORMATION_FIELDS = (
+    "transformation_id",
+    "dataset_group",
+    "run_id",
+    "publication_id",
+    "marts_schema",
+    "dbt_invocation_id",
+    "manifest_digest",
+    "run_results_digest",
+    "dbt_results",
+    "policy_digests",
+    "reports",
+    "gates",
+    "outcome",
+    "live_marts_schema",
+    "detail",
+    "versions",
+    "created_at",
+)
+TRANSFORMATION_JSON_FIELDS = {
+    "dbt_results",
+    "policy_digests",
+    "reports",
+    "gates",
+    "detail",
+    "versions",
+}
+
+
+def active_marts(conn: duckdb.DuckDBPyConnection, group: str) -> tuple[str, str] | None:
+    """(transformation_id, publication_event_id) of the active marts, or None."""
+    row = conn.execute(
+        "SELECT transformation_id, publication_event_id "
+        "FROM control.active_marts WHERE dataset_group = ?",
+        [group],
+    ).fetchone()
+    return (row[0], row[1]) if row else None
+
+
+def set_active_marts(
+    conn: duckdb.DuckDBPyConnection,
+    group: str,
+    transformation_id: str,
+    publication_event_id: str,
+) -> None:
+    """Move the active marts pointer; caller owns the transaction."""
+    conn.execute("DELETE FROM control.active_marts WHERE dataset_group = ?", [group])
+    conn.execute(
+        "INSERT INTO control.active_marts VALUES (?, ?, ?)",
+        [group, transformation_id, publication_event_id],
+    )
+
+
+def insert_transformation(
+    conn: duckdb.DuckDBPyConnection,
+    transformation_id: str,
+    *,
+    dataset_group: str,
+    run_id: str,
+    publication_id: str,
+    marts_schema: str,
+    outcome: str,
+    versions: dict[str, Any],
+    dbt_invocation_id: str | None = None,
+    manifest_digest: str | None = None,
+    run_results_digest: str | None = None,
+    dbt_results: list[dict[str, Any]] | None = None,
+    policy_digests: dict[str, str] | None = None,
+    reports: dict[str, Any] | None = None,
+    gates: dict[str, Any] | None = None,
+    live_marts_schema: str | None = None,
+    detail: dict[str, Any] | None = None,
+) -> str:
+    """Append a transformation attempt; caller owns the transaction."""
+
+    def enc(value: Any) -> str | None:
+        return None if value is None else json.dumps(value, sort_keys=True)
+
+    conn.execute(
+        f"INSERT INTO control.transformations ({', '.join(TRANSFORMATION_FIELDS)}) "
+        f"VALUES ({', '.join('?' * len(TRANSFORMATION_FIELDS))})",
+        [
+            transformation_id,
+            dataset_group,
+            run_id,
+            publication_id,
+            marts_schema,
+            dbt_invocation_id,
+            manifest_digest,
+            run_results_digest,
+            enc(dbt_results),
+            enc(policy_digests),
+            enc(reports),
+            enc(gates),
+            outcome,
+            live_marts_schema,
+            enc(detail),
+            json.dumps(versions, sort_keys=True),
+            now(),
+        ],
+    )
+    return transformation_id
+
+
+def transformation(
+    conn: duckdb.DuckDBPyConnection, transformation_id: str
+) -> dict[str, Any] | None:
+    row = conn.execute(
+        f"SELECT {', '.join(TRANSFORMATION_FIELDS)} FROM control.transformations "
+        "WHERE transformation_id = ?",
+        [transformation_id],
+    ).fetchone()
+    if row is None:
+        return None
+    record = dict(zip(TRANSFORMATION_FIELDS, row, strict=True))
+    for key in TRANSFORMATION_JSON_FIELDS:
+        if record[key] is not None:
+            record[key] = json.loads(record[key])
+    return record
+
+
+def transformations(conn: duckdb.DuckDBPyConnection, group: str) -> list[dict[str, Any]]:
+    rows = conn.execute(
+        "SELECT transformation_id FROM control.transformations "
+        "WHERE dataset_group = ? ORDER BY created_at, transformation_id",
+        [group],
+    ).fetchall()
+    found = []
+    for (transformation_id,) in rows:
+        entry = transformation(conn, transformation_id)
+        if entry is None:
+            raise LookupError(f"transformation {transformation_id} is gone")
+        found.append(entry)
+    return found

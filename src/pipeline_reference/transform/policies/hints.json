@@ -1,0 +1,11 @@
+{
+  "orders_enriched": {
+    "identifier_columns": ["order_id", "customer_id", "publication_id"],
+    "positive_columns": ["amount"],
+    "temporal_columns": ["ordered_at"]
+  },
+  "revenue_by_region": {
+    "identifier_columns": ["publication_id"],
+    "positive_columns": ["revenue"]
+  }
+}

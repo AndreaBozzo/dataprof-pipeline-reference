@@ -1,0 +1,5 @@
+{
+  "max_null_count": {"region": 0},
+  "min_value": {"revenue": 0},
+  "scope": "full_source"
+}

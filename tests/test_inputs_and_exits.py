@@ -109,7 +109,7 @@ def test_a_version_1_ledger_migrates_and_keeps_its_old_outcomes(ws_path):
         record = ledger.latest_evaluation(ws.db, "r1")
         result = describe(ws, load_contract(1), run)
 
-    assert version == 2
+    assert version == ledger.SCHEMA_VERSION
     assert (run.columns_digest, run.dlt_schema_digest) == (None, None)
     assert (record["outcome"], record["publication"]) == ("stale_conflict", None)
     assert result.exit_code == 3

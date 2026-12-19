@@ -67,7 +67,29 @@ uv run python -m pipeline_reference rollback PUBLICATION_ID --reason "..." --wor
 ```
 
 The target's candidate must still exist and match its contract. The event
-keeps the target's original evaluation; nothing is re-validated.
+keeps the target's original evaluation; nothing is re-validated. Rollback does
+not rebuild `marts.*`; `status` shows that marts lag the active publication,
+and `transform` rebuilds them from it.
+
+## Transformations (dbt marts)
+
+```bash
+uv run python -m pipeline_reference run --snapshot DIR --transform --workspace W
+uv run python -m pipeline_reference transform --workspace W [--project-dir DIR]
+```
+
+- `transform` builds marts for the active publication. If nothing is published
+  yet, it exits 3 (`input_error`). If `control.active_marts` already matches
+  the active publication event, it exits 0 without running dbt again.
+- `run --transform` chains `transform` after an accepted publication under the
+  same workspace lock and exits with the transform's exit code.
+- If a dbt test or dataprof mart gate fails, `published.*` keeps the new batch
+  while `marts.*` stays on the previous accepted build and `status` shows the
+  lag. Fix the dbt project (for example, add a missing seed mapping in a copy
+  passed via `--project-dir`) and run `transform`.
+- After a crash between dbt and commit, run `transform` again. It builds a
+  fresh `marts_<id>` schema; the leftover schema remains as evidence and is
+  never read by `marts.*`.
 
 ## Policy change
 
@@ -104,7 +126,10 @@ retained inputs by run ID, so the database alone is not a complete backup.
 
 ## Cleanup
 
-Not automated. Candidates, retained inputs and dlt pipeline directories grow
-by one set per run. Safe to drop by hand: candidate schemas, `inputs/<run_id>`
-and `dlt/cand_<run_id>` of runs that are not the active publication, not a
-rollback target you may need, and not resumable.
+Not automated. Candidates, mart schemas, retained inputs, dbt artifacts and dlt
+pipeline directories grow by one set per run or transformation. Safe to drop by
+hand: candidate schemas, `inputs/<run_id>` and `dlt/cand_<run_id>` of runs that
+are not the active publication, not a rollback target you may need, and not
+resumable, and `marts_<transformation_id>` schemas and
+`exports/transformations/<transformation_id>` directories that are not the
+active marts.
