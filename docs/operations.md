@@ -96,6 +96,10 @@ uv run python -m pipeline_reference transform --workspace W [--project-dir DIR]
   catalog. Their dbt results, reports and gates stay in
   `control.transformations`. A failed prune is a warning and leaves every
   schema in place.
+- Each attempt's files are in `exports/transformations/<transformation_id>/`:
+  `summary.txt`, `decision.json`, one `<mart>.report.json` per gated mart,
+  and dbt's `target/` and `logs/`. `export <transformation_id>` rewrites the
+  first three from the ledger.
 
 ## Policy change
 

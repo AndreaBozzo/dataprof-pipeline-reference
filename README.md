@@ -68,7 +68,7 @@ uv run python -c "import duckdb; print(duckdb.connect('.runs/demo/reference.duck
 | `reevaluate RUN_ID` | new evaluation under the current policy and dependencies; never publishes |
 | `promote RUN_ID --reason TEXT` | gate a ready run again and publish it on purpose |
 | `rollback PUBLICATION_ID --reason TEXT` | republish an earlier accepted batch |
-| `export RUN_ID` | rewrite report files from the ledger |
+| `export ID` | rewrite report files from the ledger, for a run ID or a transformation ID |
 | `generate --batch-id ID --out DIR [--scenario NAME]` | write a fixture snapshot |
 
 All but `generate` take `--workspace DIR`. Exit codes: 0 accepted or done,

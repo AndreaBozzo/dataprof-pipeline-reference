@@ -89,6 +89,9 @@ from the active publication while holding the workspace lock:
    `policies/<mart>.json` with the active marts' reports as baseline, and if
    accepted replace `marts.orders_enriched` and `marts.revenue_by_region`,
    append the `control.transformations` row, and move `control.active_marts`.
+5. After commit, write one report per mart, `decision.json` and `summary.txt`
+   beside dbt's artifacts in `exports/transformations/<id>/` (regenerated with
+   `export <transformation_id>`), then prune old attempt schemas.
 
 `rollback` moves `published.*` only; `status` reports that `marts.*` lags the
 active publication until `transform` rebuilds it.

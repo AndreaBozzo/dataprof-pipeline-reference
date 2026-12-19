@@ -18,7 +18,7 @@ import yaml
 from . import scenarios
 from .contract import DEFAULT_VERSION, load_contract
 from .source import as_of_for, read_manifest, verify, write_snapshot
-from .transformation import DEFAULT_PROJECT, transform
+from .transformation import DEFAULT_PROJECT, export_any, transform
 from .workflow import (
     ACCEPTED,
     REJECTED,
@@ -26,7 +26,6 @@ from .workflow import (
     Workspace,
     WorkspaceLocked,
     describe_error,
-    export,
     promote,
     reevaluate,
     resume,
@@ -307,8 +306,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     p = with_ws(sub.add_parser("rollback", help="republish an earlier accepted publication"))
     p.add_argument("publication_id")
     p.add_argument("--reason", required=True)
-    p = with_ws(sub.add_parser("export", help="rewrite a run's derived report files"))
-    p.add_argument("run_id")
+    p = with_ws(
+        sub.add_parser(
+            "export", help="rewrite the derived report files of a run or a transformation"
+        )
+    )
+    p.add_argument("run_id", metavar="ID", help="a run ID or a transformation ID")
     p = sub.add_parser("generate", help="write a fixture snapshot")
     p.add_argument("--scenario", choices=sorted(scenarios.SCENARIOS), default="healthy")
     p.add_argument("--batch-id", required=True)
@@ -359,7 +362,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             if args.command == "rollback":
                 return _emit(rollback(ws, args.publication_id, args.reason))
             if args.command == "export":
-                return _emit(export(ws, args.run_id))
+                return _emit(export_any(ws, args.run_id))
     except WorkspaceLocked as exc:
         print(f"error: {exc}", file=sys.stderr)
         return OPERATIONAL_EXIT

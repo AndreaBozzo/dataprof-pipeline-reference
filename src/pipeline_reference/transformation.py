@@ -30,7 +30,9 @@ from .workflow import (
     Workspace,
     _check_line,
     _marts_status,
+    _write_atomic,
     describe_error,
+    export,
     versions,
 )
 
@@ -361,6 +363,13 @@ def transform(
     result = _transform(ws, project_dir)
     if result.transformation_id is None or result.outcome == DONE:
         return result
+    try:
+        export_transformation(ws, result.transformation_id)
+    except Exception as exc:  # the ledger is authoritative; `export` can redo this
+        result.lines.append(
+            f"  warning: export failed ({describe_error(exc)}); "
+            f"run `export {result.transformation_id}`"
+        )
     group = load_contract(DEFAULT_VERSION).dataset_group
     try:
         dropped = prune_mart_schemas(ws.db, group, keep)
@@ -370,6 +379,56 @@ def transform(
     if dropped:
         result.lines.append(f"pruned {len(dropped)} old mart schema(s): {', '.join(dropped)}")
     return result
+
+
+def _transformation_summary(record: dict[str, Any]) -> list[str]:
+    lines = [
+        f"transformation {record['transformation_id']}  publication {record['publication_id']}  "
+        f"run {record['run_id']}  schema {record['marts_schema']}"
+    ]
+    results = record.get("dbt_results") or []
+    tests = [r for r in results if str(r.get("unique_id", "")).startswith("test.")]
+    failed = [r for r in tests if r.get("status") == "fail"]
+    errors = [r for r in results if r.get("status") in ("error", "runtime error")]
+    if results:
+        lines.append(f"  dbt: {len(tests) - len(failed)} of {len(tests)} tests passed")
+    lines += [f"  dbt test FAILED {r['unique_id']}  failures {r.get('failures')}" for r in failed]
+    lines += [f"  dbt error {r['unique_id']}: {r.get('message')}" for r in errors]
+    lines += _format_gates(record.get("gates") or {})
+    error = (record.get("detail") or {}).get("error")
+    if error:
+        lines.append(f"  error: {error}")
+    lines.append(f"outcome: {record['outcome']}")
+    live = record.get("live_marts_schema")
+    lines.append(f"marts: {'swapped to ' + live if live else 'not swapped'}")
+    return lines
+
+
+def export_transformation(ws: Workspace, transformation_id: str) -> Path:
+    """Write the derived files of one transformation attempt; the ledger stays authoritative.
+
+    They go beside dbt's own ``target/`` and ``logs/``: one report per mart,
+    ``decision.json`` (the ledger row without the reports) and ``summary.txt``.
+    """
+    record = ledger.transformation(ws.db, transformation_id)
+    if record is None:
+        raise LookupError(f"no transformation {transformation_id}")
+    out = ws.exports / "transformations" / transformation_id
+    for mart, report in (record["reports"] or {}).items():
+        _write_atomic(out / f"{mart}.report.json", json.dumps(report, indent=2) + "\n")
+    decision = {k: v for k, v in record.items() if k != "reports"}
+    decision["created_at"] = str(decision["created_at"])
+    _write_atomic(out / "decision.json", json.dumps(decision, indent=2, sort_keys=True) + "\n")
+    _write_atomic(out / "summary.txt", "\n".join(_transformation_summary(record)) + "\n")
+    return out
+
+
+def export_any(ws: Workspace, item_id: str) -> Result:
+    """``export`` for a run ID (its evaluations) or a transformation ID."""
+    if ledger.transformation(ws.db, item_id) is None:
+        return export(ws, item_id)
+    out = export_transformation(ws, item_id)
+    return Result(DONE, [f"exported {out}"], transformation_id=item_id)
 
 
 def _transform(ws: Workspace, project_dir: Path | None) -> Result:

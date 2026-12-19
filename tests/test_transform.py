@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import shutil
 from pathlib import Path
 
@@ -211,6 +212,10 @@ def test_fan_out_seed_rejected_by_dbt_unique_test_marts_unchanged(
         assert record["gates"] is None
         failed_ids = [t["unique_id"] for t in record["detail"]["failed_tests"]]
         assert any("unique_orders_enriched_order_id" in uid for uid in failed_ids), failed_ids
+        summary = ws.exports / "transformations" / result.transformation_id / "summary.txt"
+        text = summary.read_text(encoding="utf-8")
+        assert "dbt test FAILED test.shop_marts.unique_orders_enriched_order_id" in text, text
+        assert "outcome: rejected" in text
 
 
 def test_active_publication_hook_rejects_mismatched_var(cloned_ws_path: Path, tmp_path: Path):
@@ -401,3 +406,40 @@ def test_prune_failure_keeps_every_schema_and_the_outcome(
         assert result.outcome == "accepted", result.lines
         assert any("pruning old mart schemas failed" in line for line in result.lines)
         assert set(FAKE_ATTEMPTS) <= _mart_schemas(ws)
+
+
+def test_each_attempt_exports_its_files_and_export_rewrites_them(
+    cloned_ws_path: Path, tmp_path: Path
+):
+    with Workspace(cloned_ws_path) as ws:
+        snap = _make_snapshot(
+            tmp_path / "inputs", "unmapped_country", "b2", seed=scenarios.SEED + 9
+        )
+        assert run_snapshot(ws, snap).outcome == "accepted"
+        result = transform(ws)
+        assert result.outcome == "rejected", result.lines
+        tid = result.transformation_id
+        out = ws.exports / "transformations" / tid
+
+    names = [
+        "decision.json",
+        "orders_enriched.report.json",
+        "revenue_by_region.report.json",
+        "summary.txt",
+    ]
+    written = {name: (out / name).read_bytes() for name in names}
+    summary = written["summary.txt"].decode()
+    assert "FAILED        max_null_count region" in summary, summary
+    assert "marts: not swapped" in summary
+    decision = json.loads(written["decision.json"])
+    assert decision["outcome"] == "rejected" and "reports" not in decision
+    report = json.loads(written["orders_enriched.report.json"])
+    assert report["source_identity"] == {"version": decision["publication_id"]}
+
+    for name in names:
+        (out / name).unlink()
+    exported = cli(cloned_ws_path, "export", tid)
+    assert exported.returncode == 0, exported.stdout + exported.stderr
+    assert {name: (out / name).read_bytes() for name in names} == written
+    # dbt's own artifacts stay where dbt wrote them.
+    assert (out / "target" / "run_results.json").is_file()
