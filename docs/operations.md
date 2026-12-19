@@ -90,6 +90,12 @@ uv run python -m pipeline_reference transform --workspace W [--project-dir DIR]
 - After a crash between dbt and commit, run `transform` again. It builds a
   fresh `marts_<id>` schema; the leftover schema remains as evidence and is
   never read by `marts.*`.
+- Every `transform` attempt that builds a schema then prunes old ones: it
+  keeps the live `marts_<id>` schema and the two newest others (recent
+  rejected or interrupted builds) and drops the rest, found by name in the
+  catalog. Their dbt results, reports and gates stay in
+  `control.transformations`. A failed prune is a warning and leaves every
+  schema in place.
 
 ## Policy change
 
@@ -126,10 +132,10 @@ retained inputs by run ID, so the database alone is not a complete backup.
 
 ## Cleanup
 
-Not automated. Candidates, mart schemas, retained inputs, dbt artifacts and dlt
-pipeline directories grow by one set per run or transformation. Safe to drop by
+Mart schemas are pruned by `transform` (see above). The rest is not
+automated: candidates, retained inputs, dbt artifacts and dlt pipeline
+directories grow by one set per run or transformation. Safe to drop by
 hand: candidate schemas, `inputs/<run_id>` and `dlt/cand_<run_id>` of runs that
 are not the active publication, not a rollback target you may need, and not
-resumable, and `marts_<transformation_id>` schemas and
-`exports/transformations/<transformation_id>` directories that are not the
-active marts.
+resumable, and `exports/transformations/<transformation_id>` directories
+that are not the active marts.

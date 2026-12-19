@@ -74,7 +74,9 @@ rebuild marts by itself: `status` shows the lag and `transform` rebuilds.
 - Inconclusive (dataprof cannot decide, for example a mart without a
   baseline whose policy does not allow that): exit 2, marts unchanged.
 - Crash between dbt and the swap: `transform` again builds a fresh schema;
-  the leftover one stays as evidence and is never read. The fault points go
+  the leftover one stays as evidence and is never read.
+- Retention: after each attempt that built a schema, the runner keeps the
+  live schema and the two newest other attempt schemas and drops the rest. The fault points go
   in `faults.py` like the existing ones.
 
 ## Demo scenario (one the ingestion gates cannot catch)

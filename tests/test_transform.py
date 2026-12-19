@@ -339,3 +339,65 @@ def test_unknown_mart_verdict_is_operational_error(
         assert result.outcome == "operational_error", result.lines
         assert "UnknownVerdict" in "\n".join(result.lines)
         assert _marts_state(ws) == before_marts
+
+
+def _mart_schemas(ws: Workspace) -> set[str]:
+    return {
+        r[0]
+        for r in ws.db.execute(
+            "SELECT schema_name FROM information_schema.schemata WHERE schema_name LIKE 'marts%'"
+        ).fetchall()
+    }
+
+
+# Older than any real attempt; names shaped like transformation IDs.
+FAKE_ATTEMPTS = (
+    "marts_t20000101t000000_00000a",
+    "marts_t20000102t000000_00000b",
+    "marts_t20000103t000000_00000c",
+)
+
+
+def _plant(ws: Workspace, *names: str) -> None:
+    for name in (*names, "marts_notes"):
+        ws.db.execute(f"CREATE SCHEMA {name}")
+        ws.db.execute(f"CREATE TABLE {name}.t AS SELECT 1 AS x")
+
+
+def test_transform_prunes_old_mart_schemas_and_keeps_live_and_newest(
+    cloned_ws_path: Path, tmp_path: Path
+):
+    with Workspace(cloned_ws_path) as ws:
+        first_live = ledger.transformation(ws.db, ledger.active_marts(ws.db, "shop")[0])[
+            "marts_schema"
+        ]
+        _plant(ws, *FAKE_ATTEMPTS)
+        snap = _make_snapshot(tmp_path / "inputs", "healthy", "b2", seed=scenarios.SEED + 7)
+        assert run_snapshot(ws, snap).outcome == "accepted"
+
+        result = transform(ws)
+
+        assert result.outcome == "accepted", result.lines
+        live = ledger.transformation(ws.db, result.transformation_id)["marts_schema"]
+        # Kept: live, then the two newest others (the previous live one and the
+        # newest fake); the schema outside the name pattern is never touched.
+        assert _mart_schemas(ws) == {"marts", "marts_notes", live, first_live, FAKE_ATTEMPTS[2]}
+        assert any("pruned 2 old mart schema(s)" in line for line in result.lines), result.lines
+        assert _mart_view_targets(ws) == {live}
+        assert ws.db.execute("SELECT count(*) FROM marts.orders_enriched").fetchone() == (ORDERS,)
+
+
+def test_prune_failure_keeps_every_schema_and_the_outcome(
+    cloned_ws_path: Path, tmp_path: Path, monkeypatch
+):
+    with Workspace(cloned_ws_path) as ws:
+        _plant(ws, *FAKE_ATTEMPTS)
+        snap = _make_snapshot(tmp_path / "inputs", "healthy", "b2", seed=scenarios.SEED + 8)
+        assert run_snapshot(ws, snap).outcome == "accepted"
+
+        monkeypatch.setenv(faults.VARIABLE, "during_mart_prune")
+        result = transform(ws)
+
+        assert result.outcome == "accepted", result.lines
+        assert any("pruning old mart schemas failed" in line for line in result.lines)
+        assert set(FAKE_ATTEMPTS) <= _mart_schemas(ws)

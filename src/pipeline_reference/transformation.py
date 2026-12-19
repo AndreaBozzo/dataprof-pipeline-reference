@@ -11,6 +11,7 @@ from __future__ import annotations
 import contextlib
 import json
 import os
+import re
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -35,6 +36,11 @@ from .workflow import (
 
 DEFAULT_PROJECT = Path(__file__).parent / "transform"
 MARTS = ("orders_enriched", "revenue_by_region")
+#: Attempt schemas kept besides the live one, newest first, as evidence of
+#: recent rejected or interrupted builds. Older ones are dropped after each
+#: attempt; their reports and gates stay in ``control.transformations``.
+KEEP_MART_ATTEMPTS = 2
+_MARTS_SCHEMA = re.compile(r"^marts_t\d{8}t\d{6}_[0-9a-f]{6}$")
 
 
 @dataclass(frozen=True)
@@ -298,8 +304,75 @@ def _record_attempt(
         return False
 
 
-def transform(ws: Workspace, project_dir: Path | None = None) -> Result:
-    """Build marts from the active publication with dbt, gate with dataprof, swap atomically."""
+def prune_mart_schemas(
+    conn: duckdb.DuckDBPyConnection, group: str, keep: int = KEEP_MART_ATTEMPTS
+) -> list[str]:
+    """Drop attempt schemas that are neither live nor among the ``keep`` newest others.
+
+    Schemas are found in the catalog, not the ledger, so an attempt that crashed
+    before it was recorded is covered too. Transformation IDs start with their
+    UTC timestamp, so name order is time order. Returns the dropped names.
+    """
+    if keep < 0:
+        raise ValueError("keep must be zero or more")
+    current = ledger.active_marts(conn, group)
+    live = None
+    if current is not None:
+        record = ledger.transformation(conn, current[0])
+        if record is None:
+            # Without the live schema's name nothing can be pruned safely.
+            raise LookupError(f"active marts name transformation {current[0]}, not in ledger")
+        live = record["marts_schema"]
+    names = sorted(
+        (
+            row[0]
+            for row in conn.execute(
+                "SELECT schema_name FROM information_schema.schemata "
+                "WHERE catalog_name = current_database()"
+            ).fetchall()
+            if _MARTS_SCHEMA.match(row[0])
+        ),
+        reverse=True,
+    )
+    doomed = [name for name in names if name != live][keep:]
+    if not doomed:
+        return []
+    conn.begin()
+    try:
+        for name in doomed:
+            conn.execute(f"DROP SCHEMA {identifier(name)} CASCADE")
+        faults.raise_at("during_mart_prune")
+        conn.commit()
+    except BaseException:
+        conn.rollback()
+        raise
+    return doomed
+
+
+def transform(
+    ws: Workspace, project_dir: Path | None = None, *, keep: int = KEEP_MART_ATTEMPTS
+) -> Result:
+    """Build marts from the active publication with dbt, gate with dataprof, swap atomically.
+
+    After an attempt that built a schema, older attempt schemas are pruned (see
+    ``prune_mart_schemas``); a pruning failure is reported and changes nothing
+    about the attempt's outcome.
+    """
+    result = _transform(ws, project_dir)
+    if result.transformation_id is None or result.outcome == DONE:
+        return result
+    group = load_contract(DEFAULT_VERSION).dataset_group
+    try:
+        dropped = prune_mart_schemas(ws.db, group, keep)
+    except Exception as exc:
+        result.lines.append(f"  warning: pruning old mart schemas failed ({describe_error(exc)})")
+        return result
+    if dropped:
+        result.lines.append(f"pruned {len(dropped)} old mart schema(s): {', '.join(dropped)}")
+    return result
+
+
+def _transform(ws: Workspace, project_dir: Path | None) -> Result:
     contract = load_contract(DEFAULT_VERSION)
     group = contract.dataset_group
     current_pub = ledger.active(ws.db, group)
