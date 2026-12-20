@@ -7,7 +7,7 @@ Locked in `uv.lock`. Verified on Windows 11 with:
 | Package | Version |
 | --- | --- |
 | Python | 3.12.13 |
-| dataprof | 0.15.1 |
+| dataprof | 0.16.0 |
 | dlt | 1.31.0 |
 | duckdb | 1.5.6 |
 | pyarrow | 26.0.0 |
