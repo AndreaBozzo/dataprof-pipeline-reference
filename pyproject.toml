@@ -8,8 +8,7 @@ license = "MIT OR Apache-2.0"
 license-files = ["LICENSE-MIT", "LICENSE-APACHE"]
 authors = [{ name = "Andrea Bozzo" }]
 dependencies = [
-    # 0.16 RC pin (master e8635ff7); move to dataprof==0.16.0 after the release.
-    "dataprof",
+    "dataprof==0.16.0",
     "dbt-core==1.12.8",
     "dbt-duckdb==1.12.0",
     "dlt[duckdb]==1.31.0",
@@ -67,7 +66,3 @@ testpaths = ["tests"]
 # sqlglot 30.22.0 breaks dlt 1.31.0 dataset lineage (dlt-hub/dlt#4537); fixed in
 # dlt 1.32.0 (dlt-hub/dlt#4538), so drop this constraint with the dlt bump.
 constraint-dependencies = ["sqlglot<30.22"]
-
-[tool.uv.sources]
-# 0.16 RC pin (master e8635ff7); remove when moving to dataprof==0.16.0.
-dataprof = { path = "wheels/dataprof-0.15.1-cp312-cp312-win_amd64.whl" }

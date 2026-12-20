@@ -141,20 +141,16 @@ wheels = [
 
 [[package]]
 name = "dataprof"
-version = "0.15.1"
-source = { path = "wheels/dataprof-0.15.1-cp312-cp312-win_amd64.whl" }
+version = "0.16.0"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/fd/a4/a48bfbf4111d2b664e3803f01b762ad98e3f9281ad0b1bc56e7af59a8788/dataprof-0.16.0.tar.gz", hash = "sha256:1ff786a64af571c1626f72bb044bcc3869485f00dbe38042ccfdf59f981102a7", size = 1976893, upload-time = "2026-12-20T17:16:29.781Z" }
 wheels = [
-    { filename = "dataprof-0.15.1-cp312-cp312-win_amd64.whl", hash = "sha256:1a4ad9f84b2c1f5e787f6d7ac3a3062a2625e9412365b040d0d256b2a36bae6c" },
+    { url = "https://files.pythonhosted.org/packages/e0/da/8f60cd2b75d8d3145d870a10c1667fb6671b0941919b8725394d0e87e3cb/dataprof-0.16.0-cp312-cp312-macosx_10_12_x86_64.whl", hash = "sha256:73cb6742ca3f0c6f7678790f764126c5f2a12d11cb5822eb0b0ab82e1b880689", size = 7131712, upload-time = "2026-12-20T17:15:57.07Z" },
+    { url = "https://files.pythonhosted.org/packages/c0/53/ef6f41e870e3696eeb45e121ebcf23e0e9decf4cbf67bfa0ce7488a9c637/dataprof-0.16.0-cp312-cp312-macosx_11_0_arm64.whl", hash = "sha256:d03eebc229b1428a3aba10fcba3d0b025c956d7377491d49435d9834fe0cb7a2", size = 6590001, upload-time = "2026-12-20T17:15:58.476Z" },
+    { url = "https://files.pythonhosted.org/packages/fe/43/2c33c73ac6617a2da6ce0259d30f02771b74f14353d767a34a6d3eac6e9b/dataprof-0.16.0-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:fd91824f82e836924acedef5290b4294d8d461e6d381a285563d31263c127efc", size = 7540625, upload-time = "2026-12-20T17:15:59.923Z" },
+    { url = "https://files.pythonhosted.org/packages/10/a4/531c38934daa4cde64d80c3ac37d52b2319bd65ab982781ee8ad3436d827/dataprof-0.16.0-cp312-cp312-manylinux_2_28_aarch64.whl", hash = "sha256:f1d591e26d4b1f2446b8f946faf72e96e21d47ada12328cfe932be8d031c97f5", size = 6944322, upload-time = "2026-12-20T17:16:01.532Z" },
+    { url = "https://files.pythonhosted.org/packages/74/b2/23dcf407b0c50e4cc15b1ab1c639d2ec358bcb554e1cc35b73e6ba4914e8/dataprof-0.16.0-cp312-cp312-win_amd64.whl", hash = "sha256:1fd416d59caaaa33f2c23079a53cc4014871cfe381f235e5cfdf2d9c5c55bd71", size = 7834389, upload-time = "2026-12-20T17:16:03.15Z" },
 ]
-
-[package.metadata]
-requires-dist = [
-    { name = "numpy", marker = "extra == 'all'", specifier = ">=1.23.0" },
-    { name = "pandas", marker = "extra == 'all'", specifier = ">=2.0.0" },
-    { name = "pandas", marker = "extra == 'jupyter'", specifier = ">=2.0.0" },
-    { name = "pandas", marker = "extra == 'pandas'", specifier = ">=2.0.0" },
-]
-provides-extras = ["all", "jupyter", "pandas"]
 
 [[package]]
 name = "dataprof-pipeline-reference"
@@ -180,7 +176,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "dataprof", path = "wheels/dataprof-0.15.1-cp312-cp312-win_amd64.whl" },
+    { name = "dataprof", specifier = "==0.16.0" },
     { name = "dbt-core", specifier = "==1.12.8" },
     { name = "dbt-duckdb", specifier = "==1.12.0" },
     { name = "dlt", extras = ["duckdb"], specifier = "==1.31.0" },
